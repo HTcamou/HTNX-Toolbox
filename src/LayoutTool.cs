@@ -87,7 +87,7 @@ namespace NoteTool.Core
         {
             LoadSettings();
             UiTheme.Apply(themeMode);
-            Icon = PluginIcon.Load(IconBaseDir, "nx_layout_32");
+            Icon = PluginIcon.Load(IconBaseDir, "nx_layout");
 
             Text = "HTNX工具箱 · 视图排版";
             Font = new Font("Microsoft YaHei", 9f);

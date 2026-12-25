@@ -2,7 +2,7 @@
 
 五个入口和主图标取自「文件归档 / 项目图标 / 图标2 / htnx-toolbox」（甲 · 蓝底白符，管理规范见 `项目图标\00-图标库管理规范.md`）：
 
-- 源目录：`C:\Users\Administrator\Documents\SynologyDrive\图纸资料\文件归档\文件管理系统\项目图标\图标2\htnx-toolbox`
+- 源目录：`C:\Users\Administrator\Documents\SynologyDrive\图纸资料\文件归档\文件管理系统\项目图标\图标2\htnx-toolbox`（目录缺少 `png` 时脚本自动从同级的 `图标2-蓝底白符-icons.zip` 解压取图）
 - 主图标：`png\{16,24,32,64,128,256}\htnx.png` + `app-icon.ico`
 - 视觉规则：蓝色圆角板 + 白色剪影，与文件归档、HT工具箱的蓝底图标同族
 - 语义对应：
@@ -14,8 +14,8 @@
 
 生成内容：
 
-- `*-16.bmp` / `*-24.bmp`：NX 菜单和工具条用的 24 位 BMP（`build.ps1` 复制为 `nx_*_16/24.bmp`）
-- `*-32.png`：面板窗口图标（`build.ps1` 复制为 `nx_*_32.png`，由窗体按图标库 32 档读取）
+- `*-16.bmp` / `*-24.bmp`：NX 菜单和工具条用的 24 位 BMP（从 256 px 高清源图缩小，`build.ps1` 复制为 `nx_*_16/24.bmp`）
+- `*.ico`：面板窗口/任务栏图标，含 16/24/32/48/64/128/256 七帧，系统按 DPI 自动选帧（`build.ps1` 复制为 `nx_*.ico`）
 - `icons-preview.png`：安装包与开始菜单的图标对应关系预览
 - `..\installer\app-icon.ico`：安装包/卸载入口图标，从图标库 `app-icon.ico` 同步
 

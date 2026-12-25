@@ -6,6 +6,26 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
+# 图标库目录偶尔被同步成不含应用模块的状态；目录缺 png 时从同级的 icons.zip 里解压出来用。
+$PngRoot = Join-Path $SourceIconRoot 'png'
+$AppIco = Join-Path $SourceIconRoot 'app-icon.ico'
+if (-not (Test-Path -LiteralPath $PngRoot)) {
+    $zip = Join-Path (Split-Path -Parent $SourceIconRoot) '图标2-蓝底白符-icons.zip'
+    if (-not (Test-Path -LiteralPath $zip)) {
+        throw "找不到图标源目录 $PngRoot，也找不到图标包 $zip"
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $extract = Join-Path $env:TEMP 'htnx_icon_pack_src'
+    if (Test-Path -LiteralPath $extract) { Remove-Item -LiteralPath $extract -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $extract | Out-Null
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $extract)
+    $PngRoot = Join-Path $extract '图标2\htnx-toolbox\png'
+    if (-not (Test-Path -LiteralPath $PngRoot)) {
+        throw "图标包里找不到 图标2\htnx-toolbox\png"
+    }
+    $AppIco = Join-Path $extract '图标2\htnx-toolbox\app-icon.ico'
+}
+
 $icons = @(
     @{ Id = 'note';   Base = 'NoteTool';     Title = '注释助手'; Sub = '快速注释' },
     @{ Id = 'tol';    Base = 'TolTool';      Title = '公差快捷'; Sub = '批量公差' },
@@ -15,14 +35,14 @@ $icons = @(
 )
 
 foreach ($icon in $icons) {
-    foreach ($size in 16, 24, 32) {
-        $path = Join-Path $SourceIconRoot ("png\{0}\{1}.png" -f $size, $icon.Id)
+    foreach ($size in 16, 24, 32, 48, 64, 128, 256) {
+        $path = Join-Path $PngRoot ("{0}\{1}.png" -f $size, $icon.Id)
         if (-not (Test-Path -LiteralPath $path)) {
             throw "找不到图标源文件：$path"
         }
     }
 }
-$htnxPath = Join-Path $SourceIconRoot 'png\64\htnx.png'
+$htnxPath = Join-Path $PngRoot '64\htnx.png'
 if (-not (Test-Path -LiteralPath $htnxPath)) {
     throw "找不到主图标源文件：$htnxPath"
 }
@@ -51,23 +71,66 @@ function Convert-PngToBmp24([string]$srcPath, [string]$dstPath, [int]$size) {
     }
 }
 
+# 用 256px 高分辨率源图缩到 16/24，比直接拿 16/24 小图再转格式更干净。
 foreach ($icon in $icons) {
+    $master = Join-Path $PngRoot ("256\{0}.png" -f $icon.Id)
     foreach ($size in 16, 24) {
-        $src = Join-Path $SourceIconRoot ("png\{0}\{1}.png" -f $size, $icon.Id)
         $dst = Join-Path $OutDir ("{0}-{1}.bmp" -f $icon.Base, $size)
-        Convert-PngToBmp24 $src $dst $size
+        Convert-PngToBmp24 $master $dst $size
     }
-    $src32 = Join-Path $SourceIconRoot ("png\32\{0}.png" -f $icon.Id)
-    Copy-Item -LiteralPath $src32 -Destination (Join-Path $OutDir ("{0}-32.png" -f $icon.Base)) -Force
 }
-Convert-PngToBmp24 (Join-Path $SourceIconRoot 'png\24\tol.png') (Join-Path $OutDir 'TolTool.bmp') 24
+Convert-PngToBmp24 (Join-Path $PngRoot '256\tol.png') (Join-Path $OutDir 'TolTool.bmp') 24
+
+# 面板窗口/任务栏用多帧 ICO：16/24/32/48/64/128/256 七档，系统按 DPI 自动取清晰的那一帧。
+function New-MultiFrameIco([string]$id, [string]$dstPath) {
+    $sizes = @(16, 24, 32, 48, 64, 128, 256)
+    $entries = @()
+    foreach ($sz in $sizes) {
+        $png = Join-Path $PngRoot ("{0}\{1}.png" -f $sz, $id)
+        $bytes = [System.IO.File]::ReadAllBytes($png)
+        $entries += @{ Width = $sz; Height = $sz; Bytes = $bytes }
+    }
+    $ms = New-Object System.IO.MemoryStream
+    $bw = New-Object System.IO.BinaryWriter($ms)
+    try {
+        $bw.Write([UInt16]0)
+        $bw.Write([UInt16]1)
+        $bw.Write([UInt16]$entries.Count)
+        $offset = 6 + 16 * $entries.Count
+        foreach ($e in $entries) {
+            $wb = $e.Width
+            $hb = $e.Height
+            if ($wb -ge 256) { $wb = 0 }
+            if ($hb -ge 256) { $hb = 0 }
+            $bw.Write([byte]$wb)
+            $bw.Write([byte]$hb)
+            $bw.Write([byte]0)
+            $bw.Write([byte]0)
+            $bw.Write([UInt16]1)
+            $bw.Write([UInt16]32)
+            $bw.Write([UInt32]$e.Bytes.Length)
+            $bw.Write([UInt32]$offset)
+            $offset += $e.Bytes.Length
+        }
+        foreach ($e in $entries) { $bw.Write($e.Bytes) }
+        $bw.Flush()
+        [System.IO.File]::WriteAllBytes($dstPath, $ms.ToArray())
+    }
+    finally {
+        $bw.Dispose()
+        $ms.Dispose()
+    }
+}
+
+foreach ($icon in $icons) {
+    New-MultiFrameIco $icon.Id (Join-Path $OutDir ("{0}.ico" -f $icon.Base))
+}
 
 # 安装包和卸载入口共用图标库的七帧 ICO
-$appIco = Join-Path $SourceIconRoot 'app-icon.ico'
-if (Test-Path -LiteralPath $appIco) {
+if (Test-Path -LiteralPath $AppIco) {
     $installerDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'installer'
     if (Test-Path -LiteralPath $installerDir) {
-        Copy-Item -LiteralPath $appIco -Destination (Join-Path $installerDir 'app-icon.ico') -Force
+        Copy-Item -LiteralPath $AppIco -Destination (Join-Path $installerDir 'app-icon.ico') -Force
     }
 }
 
@@ -88,15 +151,15 @@ try {
     $titleBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(29, 41, 57))
     $subBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(100, 116, 139))
     $pg.DrawString('HTNX工具箱 图标（甲 · 蓝底白符）', $titleFont, $titleBrush, 24, 18)
-    $pg.DrawString('取自图标2 / htnx-toolbox：菜单与工具条 16/24，面板窗口 32，安装包 app-icon.ico', $subFont, $subBrush, 24, 40)
+    $pg.DrawString('取自图标2 / htnx-toolbox：菜单与工具条 24，面板窗口多帧 ICO 16～256，安装包 app-icon.ico', $subFont, $subBrush, 24, 40)
 
     $items = @(
         @{ Path = $htnxPath; Title = 'HTNX工具箱'; Sub = '主图标 / 安装包' },
-        @{ Path = (Join-Path $SourceIconRoot 'png\64\quick.png'); Title = '快速视图'; Sub = '六面布置' },
-        @{ Path = (Join-Path $SourceIconRoot 'png\64\note.png'); Title = '注释助手'; Sub = '快速注释' },
-        @{ Path = (Join-Path $SourceIconRoot 'png\64\tol.png'); Title = '公差快捷'; Sub = '批量公差' },
-        @{ Path = (Join-Path $SourceIconRoot 'png\64\layout.png'); Title = '视图排版'; Sub = '关联排布' },
-        @{ Path = (Join-Path $SourceIconRoot 'png\64\check.png'); Title = '尺寸检查'; Sub = '悬空尺寸' }
+        @{ Path = (Join-Path $PngRoot '64\quick.png'); Title = '快速视图'; Sub = '六面布置' },
+        @{ Path = (Join-Path $PngRoot '64\note.png'); Title = '注释助手'; Sub = '快速注释' },
+        @{ Path = (Join-Path $PngRoot '64\tol.png'); Title = '公差快捷'; Sub = '批量公差' },
+        @{ Path = (Join-Path $PngRoot '64\layout.png'); Title = '视图排版'; Sub = '关联排布' },
+        @{ Path = (Join-Path $PngRoot '64\check.png'); Title = '尺寸检查'; Sub = '悬空尺寸' }
     )
     for ($i = 0; $i -lt $items.Count; $i++) {
         $x = 30 + $i * 168
@@ -113,4 +176,4 @@ finally {
 $preview.Save((Join-Path $OutDir 'icons-preview.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 $preview.Dispose()
 
-Write-Host "已生成图标：$OutDir（来源：$SourceIconRoot）"
+Write-Host "已生成图标：$OutDir（来源：$PngRoot）"

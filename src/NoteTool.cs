@@ -36,7 +36,7 @@ namespace NoteTool.Core
         }
     }
 
-    /// <summary>加载安装目录 application 里的面板窗口图标（32 px PNG，来自图标库）。</summary>
+    /// <summary>加载安装目录 application 里的面板窗口图标（多帧 ICO，16～256 按 DPI 自动选帧）。</summary>
     public static class PluginIcon
     {
         private static readonly Dictionary<string, Icon> Cache = new Dictionary<string, Icon>();
@@ -52,17 +52,13 @@ namespace NoteTool.Core
                     catch { }
                 }
                 if (string.IsNullOrEmpty(dir)) dir = AppDomain.CurrentDomain.BaseDirectory;
-                string path = Path.Combine(dir, name + ".png");
+                string path = Path.Combine(dir, name + ".ico");
                 if (!File.Exists(path)) return null;
                 lock (Cache)
                 {
                     Icon icon;
                     if (Cache.TryGetValue(path, out icon)) return icon;
-                    using (Bitmap bmp = new Bitmap(path))
-                    {
-                        IntPtr hIcon = bmp.GetHicon();
-                        icon = Icon.FromHandle(hIcon);
-                    }
+                    icon = new Icon(path);
                     Cache[path] = icon;
                     return icon;
                 }
@@ -2522,7 +2518,7 @@ namespace NoteTool.Core
         {
             LoadUiState();
             UiTheme.Apply(themeMode);
-            Icon = PluginIcon.Load(TemplateStore.BaseDirOverride, "nx_note_32");
+            Icon = PluginIcon.Load(TemplateStore.BaseDirOverride, "nx_note");
 
             BuildUi();
             txtGap.Text = gapMm.ToString("0.#");
@@ -4182,7 +4178,7 @@ namespace NoteTool.Core
         public PartPickForm(string viewName, string drawingName, List<PartChoice> parts)
         {
             Text = "选这张视图对应的零件";
-            Icon = PluginIcon.Load(TemplateStore.BaseDirOverride, "nx_note_32");
+            Icon = PluginIcon.Load(TemplateStore.BaseDirOverride, "nx_note");
             ClientSize = new Size(520, 500);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;

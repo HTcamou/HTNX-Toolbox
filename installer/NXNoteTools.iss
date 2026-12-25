@@ -3,7 +3,7 @@
 ; 依赖：..\prebuilt_nx2306 下的运行时文件、installer\ChineseSimplified.isl
 
 #define MyAppName "HTNX工具箱"
-#define MyAppVersion "2026.12.25.6"
+#define MyAppVersion "2026.12.25.7"
 #define MyAppPublisher "石家庄东普电子有限公司"
 #define MyAppId "{{1F40C604-9456-4BCD-88BF-6A67599A6FCB}"
 
@@ -35,7 +35,7 @@ MinVersion=10.0.17763
 CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
-VersionInfoVersion=2026.12.25.6
+VersionInfoVersion=2026.12.25.7
 VersionInfoDescription=HTNX工具箱安装程序
 VersionInfoProductName=HTNX工具箱
 VersionInfoCompany=石家庄东普电子有限公司
@@ -56,11 +56,13 @@ Name: "startmenu"; Description: "创建开始菜单快捷方式"; GroupDescripti
 [InstallDelete]
 ; 旧版开始菜单分组名叫「NX 注释助手」，升级时清理掉，避免留下两份入口
 Type: filesandordirs; Name: "{commonprograms}\NX 注释助手"
+; 旧版 32px 单帧窗口图标，升级时换成多帧 ICO
+Type: files; Name: "{app}\application\nx_*_32.png"
 
 [Files]
 Source: "..\prebuilt_nx2306\application\*.dll"; DestDir: "{app}\application"; Flags: ignoreversion
 Source: "..\prebuilt_nx2306\application\*.bmp"; DestDir: "{app}\application"; Flags: ignoreversion
-Source: "..\prebuilt_nx2306\application\*.png"; DestDir: "{app}\application"; Flags: ignoreversion
+Source: "..\prebuilt_nx2306\application\*.ico"; DestDir: "{app}\application"; Flags: ignoreversion
 Source: "..\prebuilt_nx2306\application\*.rtb"; DestDir: "{app}\application"; Flags: ignoreversion
 Source: "..\prebuilt_nx2306\startup\*"; DestDir: "{app}\startup"; Flags: ignoreversion
 Source: "..\注释模板.txt"; DestDir: "{app}\application"; DestName: "注释模板.txt"; Flags: onlyifdoesntexist uninsneveruninstall

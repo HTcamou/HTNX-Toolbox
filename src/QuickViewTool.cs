@@ -48,22 +48,20 @@ namespace NoteTool.Core
         public double Height = 0.0;
 
         // NX 视图边框在外形外还有一圈固定边距（约 12.7 mm，不随比例缩小）。
-        // Width/Height 是图纸默认比例下的真实边框；换算 1:N 的真实边框请用 QuickViewEngine.取槽位尺寸。
+        // Width/Height 是视图比例 1:1 下的真实边框；换算 1:N 的真实边框请用 QuickViewEngine.取槽位尺寸。
         public double BorderPadW = 12.7;
         public double BorderPadH = 12.7;
 
         public double WidthAt(double scaleDenom, double sheetDefaultScale = 1.0)
         {
             double d = scaleDenom <= 0.0000001 ? 1.0 : scaleDenom;
-            double s0 = sheetDefaultScale <= 0.0000001 ? 1.0 : sheetDefaultScale;
-            return BorderPadW + (Width - BorderPadW) / s0 / d;
+            return BorderPadW + (Width - BorderPadW) / d;
         }
 
         public double HeightAt(double scaleDenom, double sheetDefaultScale = 1.0)
         {
             double d = scaleDenom <= 0.0000001 ? 1.0 : scaleDenom;
-            double s0 = sheetDefaultScale <= 0.0000001 ? 1.0 : sheetDefaultScale;
-            return BorderPadH + (Height - BorderPadH) / s0 / d;
+            return BorderPadH + (Height - BorderPadH) / d;
         }
     }
 
@@ -239,8 +237,8 @@ namespace NoteTool.Core
 
                     double w0, h0, s0;
                     string err;
-                    // 先按图纸默认比例测六个方向的真实边框；DefaultScale 记录图纸默认比例，
-                    // 后续 1:N 的尺寸与视图比例都以它为基准换算成绝对比例。
+                    // 先按视图比例 1:1 测六个方向的真实边框；DefaultScale 记录 NX 视图比例属性换算系数，
+                    // 用来把 DraftingView.Scale 还原成写入时的绝对比例（视图边框本身已经是 1:1 真实尺寸）。
                     if (!测量单个方向(work, sheet, mv, 1.0, m结果.SelectedPartName, out w0, out h0, out s0, out err))
                     {
                         m结果.Error = err;
@@ -526,28 +524,26 @@ namespace NoteTool.Core
         {
             double padW = m.BorderPadW;
             double padH = m.BorderPadH;
-            // Faces 里的宽高是在图纸默认比例（DefaultScale，通常约 1:9.63）下测出来的，
-            // 减去固定边距后要除以 DefaultScale 才是模型真实外形（mm，1:1）。
-            double s0 = m.DefaultScale > 0.0000001 ? m.DefaultScale : 1.0;
-            // 参考标准模型视图矩阵：Front/Back 宽沿 X、高沿 Z；Left/Right 宽沿 Y、高沿 Z；Top/Bottom 宽沿 X、高沿 Y。
+            // Faces 里的宽高是在视图比例 1:1 下测出来的真实边框；
+            // 减去固定边距就是模型真实外形（mm，1:1），不能再除以 DefaultScale。
             m.AxisExtentX = 平均正数(new double[]
             {
                 m.Faces[0].Width - padW, m.Faces[1].Width - padW,
                 m.Faces[4].Width - padW, m.Faces[5].Width - padW
-            }) / s0;
+            });
             m.AxisExtentY = 平均正数(new double[]
             {
                 m.Faces[2].Width - padW, m.Faces[3].Width - padW,
                 m.Faces[4].Height - padH, m.Faces[5].Height - padH
-            }) / s0;
+            });
             m.AxisExtentZ = 平均正数(new double[]
             {
                 m.Faces[0].Height - padH, m.Faces[1].Height - padH,
                 m.Faces[2].Height - padH, m.Faces[3].Height - padH
-            }) / s0;
-            if (m.AxisExtentX <= 0.0) m.AxisExtentX = Math.Max(0.0, (m.Faces[0].Width - padW) / s0);
-            if (m.AxisExtentY <= 0.0) m.AxisExtentY = Math.Max(0.0, (m.Faces[2].Width - padW) / s0);
-            if (m.AxisExtentZ <= 0.0) m.AxisExtentZ = Math.Max(0.0, (m.Faces[0].Height - padH) / s0);
+            });
+            if (m.AxisExtentX <= 0.0) m.AxisExtentX = Math.Max(0.0, m.Faces[0].Width - padW);
+            if (m.AxisExtentY <= 0.0) m.AxisExtentY = Math.Max(0.0, m.Faces[2].Width - padW);
+            if (m.AxisExtentZ <= 0.0) m.AxisExtentZ = Math.Max(0.0, m.Faces[0].Height - padH);
         }
 
         public static int[] 取槽位面表(QuickViewMeasure m, QuickFace main)
@@ -889,13 +885,11 @@ namespace NoteTool.Core
                 Part work = NxHelper.WorkPart;
                 if (work == null) return false;
 
-                double d缩小 = 比例转缩小倍数(比例分子, 比例分母);
                 double d目标比例 = 比例分子 / 比例分母;
-                double d当前比例 = 0.0;
-                try { d当前比例 = view.Scale; } catch { }
+                double d当前比例 = 视图绝对比例(view, m.DefaultScale);
                 if (d当前比例 <= 0.0 || Math.Abs(d当前比例 - d目标比例) > 0.0001)
                 {
-                    设置视图比例(work, view, d缩小, m.DefaultScale);
+                    设置视图比例(work, view, 比例分子, 比例分母);
                     try { view.UpdateDisplay(); } catch { }
                 }
                 对齐视图中心(view, 目标X, 目标Y);
@@ -957,7 +951,7 @@ namespace NoteTool.Core
 
                 // 1) 主视图：基本视图
                 QuickViewSlot sMain = 找槽(list, 0);
-                BaseView vMain = 创建基本视图(work, FaceKeys[(int)sMain.Face], sMain.X, sMain.Y, denom, m.SelectedPartName, m.DefaultScale);
+                BaseView vMain = 创建基本视图(work, FaceKeys[(int)sMain.Face], sMain.X, sMain.Y, 比例分子, 比例分母, m.SelectedPartName);
                 arr视图[(int)sMain.Face] = vMain;
                 r.CreatedViews.Add(vMain);
                 对齐视图中心(vMain, sMain.X, sMain.Y);
@@ -982,7 +976,7 @@ namespace NoteTool.Core
                     r.Success = true;
                     r.ViewCount = 1;
                     r.Scale = 0.0;
-                    try { r.Scale = vMain.Scale; } catch { }
+                    try { r.Scale = 视图绝对比例(vMain, m.DefaultScale); } catch { }
                     r.UsedWidth = usedW;
                     r.UsedHeight = usedH;
                     r.MainCenterX = d实际主X;
@@ -1000,7 +994,7 @@ namespace NoteTool.Core
                     QuickViewSlot slot = 找槽(list, s);
                     if (slot == null || !slot.Selected) continue;
                     ProjectedView pv = 创建投影视图(work, vMain, slot.X, slot.Y);
-                    设置视图比例(work, pv, denom, m.DefaultScale);
+                    设置视图比例(work, pv, 比例分子, 比例分母);
                     arr视图[(int)slot.Face] = pv;
                     r.CreatedViews.Add(pv);
                     对齐视图中心(pv, slot.X, slot.Y);
@@ -1017,12 +1011,12 @@ namespace NoteTool.Core
                     if (parent != null)
                     {
                         ProjectedView pv = 创建投影视图(work, parent, sFar.X, sFar.Y);
-                        设置视图比例(work, pv, denom, m.DefaultScale);
+                        设置视图比例(work, pv, 比例分子, 比例分母);
                         far = pv;
                     }
                     else
                     {
-                        far = 创建基本视图(work, FaceKeys[(int)sFar.Face], sFar.X, sFar.Y, denom, m.SelectedPartName, m.DefaultScale);
+                        far = 创建基本视图(work, FaceKeys[(int)sFar.Face], sFar.X, sFar.Y, 比例分子, 比例分母, m.SelectedPartName);
                     }
                     arr视图[(int)sFar.Face] = far;
                     r.CreatedViews.Add(far);
@@ -1071,7 +1065,7 @@ namespace NoteTool.Core
                 r.Success = true;
                 r.ViewCount = r.CreatedViews.Count;
                 r.Scale = 0.0;
-                try { r.Scale = vMain.Scale; } catch { }
+                try { r.Scale = 视图绝对比例(vMain, m.DefaultScale); } catch { }
                 r.UsedWidth = usedW;
                 r.UsedHeight = usedH;
                 r.MainCenterX = d实际主X;
@@ -1130,22 +1124,29 @@ namespace NoteTool.Core
             return null;
         }
 
-        /// <summary>把目标绝对比例 1:denom 换算成 NX ViewScaleBuilder 相对图纸默认比例的倍率。</summary>
-        private static double 比例倍率(double denom, double 图纸默认比例)
+        /// <summary>
+        /// 把 NX 的 DraftingView.Scale 属性还原成视图设置里的绝对比例。
+        /// NX 的这个属性会乘上当前图纸的换算系数（实测 DefaultScale 约 0.1038），
+        /// 而 ViewScaleBuilder / ViewStyleGeneral.Scale 的分子:分母才是实际物理比例。
+        /// </summary>
+        private static double 视图绝对比例(DraftingView view, double 图纸默认比例)
         {
-            if (denom <= 0.0000001) denom = 1.0;
+            if (view == null) return 0.0;
             double s0 = 图纸默认比例 > 0.0000001 ? 图纸默认比例 : 1.0;
-            return 1.0 / (denom * s0);
+            try { return view.Scale / s0; }
+            catch { return 0.0; }
         }
 
-        private static void 写入视图比例(ViewScaleBuilder sc, double 倍率)
+        private static void 写入视图比例(ViewScaleBuilder sc, double 分子, double 分母)
         {
+            if (分子 <= 0.0000001) 分子 = 1.0;
+            if (分母 <= 0.0000001) 分母 = 1.0;
             sc.ScaleType = ViewScaleBuilder.Type.Ratio;
-            sc.Numerator = 倍率;
-            sc.Denominator = 1.0;
+            sc.Numerator = 分子;
+            sc.Denominator = 分母;
         }
 
-        private static BaseView 创建基本视图(Part work, string faceKey, double x, double y, double denom, string s零件文件, double 图纸默认比例)
+        private static BaseView 创建基本视图(Part work, string faceKey, double x, double y, double 比例分子, double 比例分母, string s零件文件)
         {
             ModelingView mv = null;
             try { mv = work.ModelingViews.FindObject(faceKey); }
@@ -1161,7 +1162,7 @@ namespace NoteTool.Core
                 {
                     bvb.Style.ViewStyleBase.PartName = s零件文件;
                 }
-                写入视图比例(bvb.Scale, 比例倍率(denom, 图纸默认比例));
+                写入视图比例(bvb.Scale, 比例分子, 比例分母);
                 bvb.Placement.Placement.SetValue(null, work.Views.WorkView, new Point3d(x, y, 0.0));
                 BaseView v = (BaseView)bvb.Commit();
                 bvb.Destroy();
@@ -1193,15 +1194,15 @@ namespace NoteTool.Core
             }
         }
 
-        /// <summary>投影视图不会继承父视图比例；不管是不是 1:1，都要走“编辑视图设置”把 1:denom 的比例刷进去。</summary>
-        private static void 设置视图比例(Part work, DraftingView view, double denom, double 图纸默认比例)
+        /// <summary>投影视图不会继承父视图比例；不管是不是 1:1，都要走“编辑视图设置”把 分子:分母 比例刷进去。</summary>
+        private static void 设置视图比例(Part work, DraftingView view, double 比例分子, double 比例分母)
         {
             if (view == null) return;
             EditViewSettingsBuilder ev = null;
             try
             {
                 ev = work.SettingsManager.CreateDrawingEditViewSettingsBuilder(new NXOpen.View[] { view });
-                写入视图比例(ev.ViewStyle.ViewStyleGeneral.Scale, 比例倍率(denom, 图纸默认比例));
+                写入视图比例(ev.ViewStyle.ViewStyleGeneral.Scale, 比例分子, 比例分母);
                 ev.Commit();
             }
             catch
@@ -1525,7 +1526,7 @@ namespace NoteTool.Core
         {
             读设置();
             UiTheme.Apply(s主题);
-            Icon = PluginIcon.Load(IconBaseDir, "nx_quick_32");
+            Icon = PluginIcon.Load(IconBaseDir, "nx_quick");
 
             Text = "HTNX工具箱 · 快速视图";
             Font = new Font("Microsoft YaHei", 9f);

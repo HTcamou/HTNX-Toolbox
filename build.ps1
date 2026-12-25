@@ -325,20 +325,20 @@ foreach ($targetName in $iconMap.Keys) {
 # 保留旧文件名，避免旧工具条或手工配置找不到 TolTool.bmp
 Copy-Item -LiteralPath (Join-Path $iconSourceDir 'TolTool.bmp') -Destination (Join-Path $appDir 'TolTool.bmp') -Force
 
-# 面板窗口图标：32 px PNG 直接放到 application，窗体按 nx_*_32.png 读取
-$iconPngMap = [ordered]@{
-    'nx_note_32'     = 'NoteTool-32.png'
-    'nx_tol_32'      = 'TolTool-32.png'
-    'nx_layout_32'   = 'LayoutTool-32.png'
-    'nx_retained_32' = 'RetainedTool-32.png'
-    'nx_quick_32'    = 'QuickViewTool-32.png'
+# 面板窗口图标：多帧 ICO（16/24/32/48/64/128/256）直接放到 application，窗体按 nx_*.ico 读取
+$iconIcoMap = [ordered]@{
+    'nx_note'     = 'NoteTool.ico'
+    'nx_tol'      = 'TolTool.ico'
+    'nx_layout'   = 'LayoutTool.ico'
+    'nx_retained' = 'RetainedTool.ico'
+    'nx_quick'    = 'QuickViewTool.ico'
 }
-foreach ($targetName in $iconPngMap.Keys) {
-    $iconSource = Join-Path $iconSourceDir $iconPngMap[$targetName]
+foreach ($targetName in $iconIcoMap.Keys) {
+    $iconSource = Join-Path $iconSourceDir $iconIcoMap[$targetName]
     if (-not (Test-Path -LiteralPath $iconSource)) {
         throw "缺少窗口图标文件：$iconSource（先运行 tools\make-icons.ps1）"
     }
-    Copy-Item -LiteralPath $iconSource -Destination (Join-Path $appDir ($targetName + '.png')) -Force
+    Copy-Item -LiteralPath $iconSource -Destination (Join-Path $appDir ($targetName + '.ico')) -Force
 }
 Write-Host "已更新图标：$appDir" -ForegroundColor Green
 
