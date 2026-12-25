@@ -93,6 +93,7 @@ $tolSource = Join-Path $scriptDir 'src\TolTool.cs'
 $layoutSource = Join-Path $scriptDir 'src\LayoutTool.cs'
 $retainedSource = Join-Path $scriptDir 'src\RetainedTool.cs'
 $quickSource = Join-Path $scriptDir 'src\QuickViewTool.cs'
+$versionSource = Join-Path $scriptDir 'src\VersionInfo.cs'
 $loaderSource = Join-Path $scriptDir 'src\NoteTool.Loader.cs'
 $tolLoaderSource = Join-Path $scriptDir 'src\TolTool.Loader.cs'
 $layoutLoaderSource = Join-Path $scriptDir 'src\LayoutTool.Loader.cs'
@@ -158,7 +159,7 @@ $nxRefs = @(
 )
 
 $coreArgs = @('/nologo','/target:library','/platform:x64','/codepage:65001',"/out:$coreDll") +
-            $nxRefs + $commonRefs + @($coreSource, $tolSource, $layoutSource, $retainedSource, $quickSource)
+            $nxRefs + $commonRefs + @($versionSource, $coreSource, $tolSource, $layoutSource, $retainedSource, $quickSource)
 
 & $csc $coreArgs
 if ($LASTEXITCODE -ne 0) {
@@ -421,8 +422,10 @@ $tbrPath = Join-Path $startupDir 'TolTool.tbr'
 [System.IO.File]::WriteAllText($tbrPath, $tbrText, [System.Text.Encoding]::GetEncoding(936))
 Write-Host "已生成：$tbrPath" -ForegroundColor Green
 
-# NX 2306 默认是 Ribbon 界面，只有 .tbr 不会自动出现；.rtb 放在 application 目录，
-# 启动后会在功能区生成“HTNX工具箱”选项卡。按钮定义复用 .men 里的 ID。
+# NX 2306 默认是 Ribbon 界面，只有 .tbr 不会自动出现；
+# 新的功能区选项卡 .rtb 必须放在 startup 目录，NX 启动时才会自动加载到顶部功能区。
+# 旧版误放在 application 目录不会被 NX 自动识别，这里顺手清理掉。
+# 按钮定义复用 .men 里的 ID，图标仍从 application 的 nx_*_24.bmp 取。
 $rtbText = @"
 TITLE HTNX工具箱
 VERSION 170
@@ -448,9 +451,14 @@ RIBBON_STYLE MEDIUM_IMAGE_AND_TEXT
 END_GROUP
 "@
 
-$rtbPath = Join-Path $appDir 'NXNoteTools.rtb'
+$rtbPath = Join-Path $startupDir 'NXNoteTools.rtb'
 [System.IO.File]::WriteAllText($rtbPath, $rtbText, [System.Text.Encoding]::GetEncoding(936))
 Write-Host "已生成：$rtbPath" -ForegroundColor Green
+$legacyRtb = Join-Path $appDir 'NXNoteTools.rtb'
+if (Test-Path -LiteralPath $legacyRtb) {
+    Remove-Item -LiteralPath $legacyRtb -Force
+    Write-Host "已清理旧版 application 下的 NXNoteTools.rtb" -ForegroundColor Yellow
+}
 
 # ---------------------------------------------------------------- 6. 可选注册
 if ($Register) {
