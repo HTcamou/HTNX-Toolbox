@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -63,6 +64,15 @@ namespace NoteTool.Core
         }
     }
 
+    /// <summary>识别对象：整个装配体，或装配体里的某一个零件</summary>
+    public class QuickViewPartOption
+    {
+        public string Key = "";          // ""=整个装配体；否则为组件零件文件名
+        public string DisplayName = "";
+        public string ShortName = "";
+        public int Depth = 0;
+    }
+
     /// <summary>一次“识别当前装配体”的结果：装配信息 + 六个方向在默认比例下的视图尺寸</summary>
     public class QuickViewMeasure
     {
@@ -81,6 +91,11 @@ namespace NoteTool.Core
         public string AssemblyName = "";
         public bool IsAssembly = false;
         public int ComponentCount = 0;
+
+        public List<QuickViewPartOption> PartOptions = new List<QuickViewPartOption>();
+        public string SelectedPartName = "";
+        public string SelectedPartLabel = "";
+        public int PartOptionCount = 0;
 
         public string SheetName = "";
         public double SheetLength = 0.0;
@@ -134,6 +149,11 @@ namespace NoteTool.Core
         //-----------------------------------------------------------------
         public static bool 识别当前装配体(out QuickViewMeasure m结果)
         {
+            return 识别当前装配体("", out m结果);
+        }
+
+        public static bool 识别当前装配体(string s指定零件文件, out QuickViewMeasure m结果)
+        {
             m结果 = new QuickViewMeasure();
             try
             {
@@ -163,6 +183,7 @@ namespace NoteTool.Core
                 catch { }
 
                 读取装配信息(work, m结果);
+                确定识别对象(m结果, s指定零件文件);
 
                 for (int i = 0; i < 6; i++)
                 {
@@ -191,7 +212,7 @@ namespace NoteTool.Core
 
                     double w0, h0, s0;
                     string err;
-                    if (!测量单个方向(work, sheet, mv, 1, out w0, out h0, out s0, out err))
+                    if (!测量单个方向(work, sheet, mv, 1, m结果.SelectedPartName, out w0, out h0, out s0, out err))
                     {
                         m结果.Error = err;
                         return false;
@@ -207,7 +228,7 @@ namespace NoteTool.Core
                     ModelingView mv0 = work.ModelingViews.FindObject(FaceKeys[0]);
                     double w10, h10, s10;
                     string err;
-                    if (mv0 != null && 测量单个方向(work, sheet, mv0, 10, out w10, out h10, out s10, out err))
+                    if (mv0 != null && 测量单个方向(work, sheet, mv0, 10, m结果.SelectedPartName, out w10, out h10, out s10, out err))
                     {
                         double padW = (10.0 * w10 - m结果.Faces[0].Width) / 9.0;
                         double padH = (10.0 * h10 - m结果.Faces[0].Height) / 9.0;
@@ -236,7 +257,7 @@ namespace NoteTool.Core
         }
 
         /// <summary>临时创建一个基本视图量出真实边框，然后立刻删掉；scaleDiv=1 用默认比例。</summary>
-        private static bool 测量单个方向(Part work, DrawingSheet sheet, ModelingView mv, int scaleDiv,
+        private static bool 测量单个方向(Part work, DrawingSheet sheet, ModelingView mv, int scaleDiv, string s零件文件,
                                           out double w, out double h, out double scale, out string error)
         {
             w = h = 0.0;
@@ -248,6 +269,11 @@ namespace NoteTool.Core
             {
                 bvb = work.DraftingViews.CreateBaseViewBuilder(null);
                 bvb.SelectModelView.SelectedView = mv;
+                if (!string.IsNullOrEmpty(s零件文件))
+                {
+                    try { bvb.Style.ViewStyleBase.PartName = s零件文件; }
+                    catch { }
+                }
                 if (scaleDiv > 1)
                 {
                     bvb.Scale.ScaleType = ViewScaleBuilder.Type.Ratio;
@@ -285,6 +311,13 @@ namespace NoteTool.Core
 
         private static void 读取装配信息(Part work, QuickViewMeasure m)
         {
+            m.PartOptions.Clear();
+            m.PartOptionCount = 0;
+            QuickViewPartOption optAll = new QuickViewPartOption();
+            optAll.Key = "";
+            optAll.ShortName = "整个装配体";
+            m.PartOptions.Add(optAll);
+
             try
             {
                 Component root = work.ComponentAssembly.RootComponent;
@@ -292,6 +325,7 @@ namespace NoteTool.Core
                 {
                     m.IsAssembly = false;
                     m.AssemblyName = m.WorkName;
+                    optAll.DisplayName = m.AssemblyName;
                     return;
                 }
                 Component[] top = root.GetChildren();
@@ -325,11 +359,105 @@ namespace NoteTool.Core
                     m.IsAssembly = false;
                     m.AssemblyName = m.WorkName;
                 }
+                optAll.DisplayName = m.IsAssembly ? ("整个装配体 / " + m.AssemblyName) : ("当前部件 / " + m.AssemblyName);
+
+                // 收集装配体里的所有叶子零件（按零件文件去重），供面板切换单零件视图
+                HashSet<string> set已加 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                收集零件选项(root.GetChildren(), 1, m, set已加);
+                m.PartOptionCount = Math.Max(0, m.PartOptions.Count - 1);
+
+                // 同名短名称有冲突时，退回显示完整名称
+                Dictionary<string, int> map短名 = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 1; i < m.PartOptions.Count; i++)
+                {
+                    string sn = m.PartOptions[i].ShortName;
+                    if (!map短名.ContainsKey(sn)) map短名[sn] = 0;
+                    map短名[sn] = map短名[sn] + 1;
+                }
+                for (int i = 1; i < m.PartOptions.Count; i++)
+                {
+                    if (map短名[m.PartOptions[i].ShortName] > 1)
+                        m.PartOptions[i].ShortName = m.PartOptions[i].DisplayName;
+                }
             }
             catch
             {
                 m.IsAssembly = false;
                 m.AssemblyName = m.WorkName;
+                optAll.DisplayName = m.AssemblyName;
+            }
+        }
+
+        private static void 确定识别对象(QuickViewMeasure m, string s指定零件文件)
+        {
+            m.SelectedPartName = "";
+            m.SelectedPartLabel = "";
+            if (m.PartOptions == null || m.PartOptions.Count == 0) return;
+
+            string sKey = s指定零件文件 == null ? "" : s指定零件文件.Trim();
+            if (sKey.Length > 0)
+            {
+                for (int i = 1; i < m.PartOptions.Count; i++)
+                {
+                    if (string.Equals(m.PartOptions[i].Key, sKey, StringComparison.OrdinalIgnoreCase))
+                    {
+                        m.SelectedPartName = m.PartOptions[i].Key;
+                        m.SelectedPartLabel = m.PartOptions[i].DisplayName;
+                        return;
+                    }
+                }
+            }
+            m.SelectedPartLabel = m.PartOptions[0].DisplayName;
+        }
+
+        private static void 收集零件选项(Component[] arr组件, int i层级, QuickViewMeasure m, HashSet<string> set已加)
+        {
+            if (arr组件 == null) return;
+            for (int i = 0; i < arr组件.Length; i++)
+            {
+                Component comp = arr组件[i];
+                if (comp == null) continue;
+                Component[] chs = null;
+                try { chs = comp.GetChildren(); }
+                catch { }
+                if (chs != null && chs.Length > 0)
+                {
+                    收集零件选项(chs, i层级 + 1, m, set已加);
+                    continue;
+                }
+
+                string sDisplay = "";
+                try { sDisplay = comp.DisplayName; }
+                catch { }
+                if (string.IsNullOrEmpty(sDisplay)) continue;
+
+                string sKey = "";
+                try
+                {
+                    Part pp = comp.Prototype as Part;
+                    if (pp != null)
+                    {
+                        try { sKey = Path.GetFileName(pp.FullPath); }
+                        catch { }
+                        if (string.IsNullOrEmpty(sKey)) sKey = pp.Leaf + ".prt";
+                    }
+                }
+                catch { }
+                if (string.IsNullOrEmpty(sKey)) sKey = sDisplay + ".prt";
+                if (set已加.Contains(sKey)) continue;
+                set已加.Add(sKey);
+
+                QuickViewPartOption opt = new QuickViewPartOption();
+                opt.Key = sKey;
+                opt.DisplayName = sDisplay;
+                opt.ShortName = sDisplay;
+                opt.Depth = i层级;
+                if (!string.IsNullOrEmpty(m.AssemblyName) && sDisplay.StartsWith(m.AssemblyName + " ", StringComparison.OrdinalIgnoreCase))
+                {
+                    string s短 = sDisplay.Substring(m.AssemblyName.Length + 1).Trim();
+                    if (s短.Length > 0) opt.ShortName = s短;
+                }
+                m.PartOptions.Add(opt);
             }
         }
 
@@ -452,6 +580,77 @@ namespace NoteTool.Core
             return list;
         }
 
+        /// <summary>
+        /// 把整组视图平移，使主视图中心落在指定图纸坐标；并自动夹紧到图幅内（四周留 margin）。
+        /// </summary>
+        public static List<QuickViewSlot> 按主视图中心移动(List<QuickViewSlot> list, double 目标主视图X, double 目标主视图Y,
+                                                          double sheetLen, double sheetH, double margin,
+                                                          out double 实际主视图X, out double 实际主视图Y)
+        {
+            实际主视图X = 目标主视图X;
+            实际主视图Y = 目标主视图Y;
+            if (list == null || list.Count == 0) return list;
+
+            QuickViewSlot sMain = 找槽(list, 0);
+            double dx = sMain == null ? 0.0 : 目标主视图X - sMain.X;
+            double dy = sMain == null ? 0.0 : 目标主视图Y - sMain.Y;
+            for (int i = 0; i < list.Count; i++)
+            {
+                list[i].X += dx;
+                list[i].Y += dy;
+            }
+
+            double minX = 1e18, minY = 1e18, maxX = -1e18, maxY = -1e18;
+            bool b有选中 = false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                QuickViewSlot s = list[i];
+                if (!s.Selected) continue;
+                b有选中 = true;
+                double l = s.X - s.Width * 0.5;
+                double r = s.X + s.Width * 0.5;
+                double b = s.Y - s.Height * 0.5;
+                double t = s.Y + s.Height * 0.5;
+                if (l < minX) minX = l;
+                if (r > maxX) maxX = r;
+                if (b < minY) minY = b;
+                if (t > maxY) maxY = t;
+            }
+            if (b有选中)
+            {
+                double d左 = margin, d右 = sheetLen - margin, d下 = margin, d上 = sheetH - margin;
+                double 可用W = Math.Max(0.0, d右 - d左);
+                double 可用H = Math.Max(0.0, d上 - d下);
+                double sx = 0.0, sy = 0.0;
+                if ((maxX - minX) > 可用W) sx = (d左 + d右) * 0.5 - (minX + maxX) * 0.5;
+                else
+                {
+                    if (minX < d左) sx = d左 - minX;
+                    if (maxX + sx > d右) sx -= (maxX + sx) - d右;
+                }
+                if ((maxY - minY) > 可用H) sy = (d下 + d上) * 0.5 - (minY + maxY) * 0.5;
+                else
+                {
+                    if (minY < d下) sy = d下 - minY;
+                    if (maxY + sy > d上) sy -= (maxY + sy) - d上;
+                }
+                if (Math.Abs(sx) > 1e-9 || Math.Abs(sy) > 1e-9)
+                {
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        list[i].X += sx;
+                        list[i].Y += sy;
+                    }
+                }
+            }
+            if (sMain != null)
+            {
+                实际主视图X = sMain.X;
+                实际主视图Y = sMain.Y;
+            }
+            return list;
+        }
+
         /// <summary>自动选缩放：默认比例放不下时，依次试 1:2、1:3…，返回最小的能放进图幅的倍率；0=放不下。</summary>
         public static int 选择缩放(QuickViewMeasure m, QuickFace main, bool[] selected,
                                     double gap, double margin, out double usedW, out double usedH)
@@ -504,6 +703,12 @@ namespace NoteTool.Core
         //-----------------------------------------------------------------
         public static QuickBuildResult 生成(QuickViewMeasure m, QuickFace main, bool[] selected, double gap)
         {
+            return 生成(m, main, selected, gap, false, 0.0, 0.0);
+        }
+
+        public static QuickBuildResult 生成(QuickViewMeasure m, QuickFace main, bool[] selected, double gap,
+                                            bool b使用鼠标位置, double d主视图X, double d主视图Y)
+        {
             QuickBuildResult r = new QuickBuildResult();
             List<DraftingView> created = new List<DraftingView>();
             try
@@ -529,11 +734,16 @@ namespace NoteTool.Core
                 }
 
                 List<QuickViewSlot> list = 计算布局(m, main, selected, gap, iN, out usedW, out usedH);
+                double d实际主X = 0.0, d实际主Y = 0.0;
+                if (b使用鼠标位置)
+                {
+                    list = 按主视图中心移动(list, d主视图X, d主视图Y, m.SheetLength, m.SheetHeight, 5.0, out d实际主X, out d实际主Y);
+                }
                 DraftingView[] arr视图 = new DraftingView[6];
 
                 // 1) 主视图：基本视图
                 QuickViewSlot sMain = 找槽(list, 0);
-                BaseView vMain = 创建基本视图(work, FaceKeys[(int)sMain.Face], sMain.X, sMain.Y, iN);
+                BaseView vMain = 创建基本视图(work, FaceKeys[(int)sMain.Face], sMain.X, sMain.Y, iN, m.SelectedPartName);
                 arr视图[(int)sMain.Face] = vMain;
                 created.Add(vMain);
                 对齐视图中心(vMain, sMain.X, sMain.Y);
@@ -566,7 +776,7 @@ namespace NoteTool.Core
                     }
                     else
                     {
-                        far = 创建基本视图(work, FaceKeys[(int)sFar.Face], sFar.X, sFar.Y, iN);
+                        far = 创建基本视图(work, FaceKeys[(int)sFar.Face], sFar.X, sFar.Y, iN, m.SelectedPartName);
                     }
                     arr视图[(int)sFar.Face] = far;
                     created.Add(far);
@@ -591,6 +801,10 @@ namespace NoteTool.Core
                     }
                 }
                 List<QuickViewSlot> list2 = 计算布局核心(m, main, selected, gap, w2, h2, out usedW, out usedH);
+                if (b使用鼠标位置)
+                {
+                    list2 = 按主视图中心移动(list2, d主视图X, d主视图Y, m.SheetLength, m.SheetHeight, 5.0, out d实际主X, out d实际主Y);
+                }
                 for (int i = 0; i < 6; i++)
                 {
                     if (arr视图[i] == null) continue;
@@ -609,9 +823,11 @@ namespace NoteTool.Core
                 r.UsedHeight = usedH;
 
                 double ratio = r.Scale > 0.0000001 ? (1.0 / r.Scale) : 0.0;
-                string msg = "已生成 " + created.Count + " 个视图（主视图：" + FaceNames[(int)main] + "），间距 " + gap.ToString("0.##") + " mm"
+                string s对象 = string.IsNullOrEmpty(m.SelectedPartName) ? "整个装配体" : ("零件 " + m.SelectedPartLabel);
+                string msg = "已生成 " + created.Count + " 个视图（" + s对象 + "，主视图：" + FaceNames[(int)main] + "），间距 " + gap.ToString("0.##") + " mm"
                     + (gap <= 0.0001 ? "（贴最近）" : "") + "，比例 1:" + ratio.ToString("0.##")
-                    + "，占用 " + usedW.ToString("0.#") + " × " + usedH.ToString("0.#") + " mm，已居中布置。";
+                    + "，占用 " + usedW.ToString("0.#") + " × " + usedH.ToString("0.#") + " mm，"
+                    + (b使用鼠标位置 ? ("主视图中心 (" + d实际主X.ToString("0.#") + ", " + d实际主Y.ToString("0.#") + ") mm") : "已居中布置") + "。";
                 if (iN > 1) msg += " 默认比例放不下，已自动缩小。";
                 r.Message = msg;
                 return r;
@@ -635,7 +851,7 @@ namespace NoteTool.Core
             return null;
         }
 
-        private static BaseView 创建基本视图(Part work, string faceKey, double x, double y, int scaleDiv)
+        private static BaseView 创建基本视图(Part work, string faceKey, double x, double y, int scaleDiv, string s零件文件)
         {
             ModelingView mv = null;
             try { mv = work.ModelingViews.FindObject(faceKey); }
@@ -647,6 +863,10 @@ namespace NoteTool.Core
             {
                 bvb = work.DraftingViews.CreateBaseViewBuilder(null);
                 bvb.SelectModelView.SelectedView = mv;
+                if (!string.IsNullOrEmpty(s零件文件))
+                {
+                    bvb.Style.ViewStyleBase.PartName = s零件文件;
+                }
                 if (scaleDiv > 1)
                 {
                     bvb.Scale.ScaleType = ViewScaleBuilder.Type.Ratio;
@@ -752,22 +972,186 @@ namespace NoteTool.Core
         }
     }
 
+    /// <summary>六面展开图里的一个方向按钮：左侧勾选框控制是否生成，点按主体设为主视图。</summary>
+    internal class QuickFaceCell : Control
+    {
+        public int FaceIndex = 0;
+        public bool Main = false;
+        public bool Checked = true;
+        public event EventHandler MainRequested;
+        public event Action<bool> CheckRequested;
+
+        private bool hoverBody = false;
+        private bool hoverCheck = false;
+
+        public QuickFaceCell()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw
+                | ControlStyles.SupportsTransparentBackColor, true);
+            Cursor = Cursors.Hand;
+            Font = new Font("Microsoft YaHei", 9f);
+            TabStop = true;
+        }
+
+        private bool 在勾选框内(int x, int y)
+        {
+            return x >= 2 && x <= 26 && y >= 0 && y <= Height;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            bool hb = 在勾选框内(e.X, e.Y) && !Main;
+            bool hBody = !hb;
+            if (hb != hoverCheck || hBody != hoverBody)
+            {
+                hoverCheck = hb;
+                hoverBody = hBody;
+                Invalidate();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            hoverCheck = false;
+            hoverBody = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            Focus();
+            if (在勾选框内(e.X, e.Y) && !Main)
+            {
+                Checked = !Checked;
+                Invalidate();
+                if (CheckRequested != null) CheckRequested(Checked);
+            }
+            else
+            {
+                if (MainRequested != null) MainRequested(this, EventArgs.Empty);
+            }
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Space && !Main)
+            {
+                Checked = !Checked;
+                Invalidate();
+                if (CheckRequested != null) CheckRequested(Checked);
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.Enter)
+            {
+                if (MainRequested != null) MainRequested(this, EventArgs.Empty);
+                e.Handled = true;
+            }
+            base.OnKeyDown(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Parent == null ? UiTheme.Bg : Parent.BackColor);
+
+            Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+            int radius = Math.Max(3, (int)(6f * g.DpiX / 96f));
+
+            Color fill, border, textColor;
+            if (Main)
+            {
+                fill = UiTheme.Accent;
+                border = UiTheme.Accent;
+                textColor = Color.White;
+            }
+            else if (Checked)
+            {
+                fill = hoverBody ? UiTheme.SelectionBg : UiTheme.Card;
+                border = UiTheme.Accent;
+                textColor = UiTheme.Text;
+            }
+            else
+            {
+                fill = hoverBody ? UiTheme.SelectionBg : UiTheme.Card;
+                border = hoverBody ? UiTheme.Accent : UiTheme.Border;
+                textColor = UiTheme.SubText;
+            }
+
+            if (Focused && !Main)
+                border = UiTheme.Accent;
+
+            using (GraphicsPath path = UiDraw.RoundRect(r, radius))
+            {
+                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
+                using (Pen p = new Pen(border)) g.DrawPath(p, path);
+            }
+
+            int box = 14;
+            Rectangle cb = new Rectangle(8, (Height - box) / 2, box, box);
+            using (GraphicsPath cp = UiDraw.RoundRect(cb, 3))
+            {
+                if (Main)
+                {
+                    using (SolidBrush b = new SolidBrush(Color.White)) g.FillPath(b, cp);
+                }
+                else if (Checked)
+                {
+                    using (SolidBrush b = new SolidBrush(UiTheme.Accent)) g.FillPath(b, cp);
+                }
+                else
+                {
+                    using (SolidBrush b = new SolidBrush(UiTheme.Card)) g.FillPath(b, cp);
+                    using (Pen p = new Pen(hoverCheck ? UiTheme.Accent : UiTheme.Border)) g.DrawPath(p, cp);
+                }
+            }
+            if (Checked || Main)
+            {
+                Color tickColor = Main ? UiTheme.Accent : Color.White;
+                using (Pen p = new Pen(tickColor, Math.Max(1.6f, 1.6f * g.DpiX / 96f)))
+                {
+                    g.DrawLine(p, cb.X + box * 0.25f, cb.Y + box * 0.56f, cb.X + box * 0.44f, cb.Y + box * 0.75f);
+                    g.DrawLine(p, cb.X + box * 0.44f, cb.Y + box * 0.75f, cb.X + box * 0.78f, cb.Y + box * 0.30f);
+                }
+            }
+
+            int rightPad = Main ? 28 : 8;
+            Rectangle tr = new Rectangle(28, 0, Math.Max(1, Width - 28 - rightPad), Height);
+            TextRenderer.DrawText(g, QuickViewEngine.FaceNames[FaceIndex], Font, tr, textColor,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            if (Main)
+            {
+                Rectangle br = new Rectangle(Width - 26, 0, 20, Height);
+                TextRenderer.DrawText(g, "主", Font, br, Color.White,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+            }
+        }
+    }
+
     /// <summary>
     /// 快速视图面板：主视图可选、六面视图勾选，改任意选项都会立刻在图纸上重画橙色预览框。
     /// </summary>
     public class QuickViewForm : Form
     {
         private Label lblPart;
+        private Label lblTarget;
         private Label lblScope;
-        private Label lblMain;
         private Label lblFaces;
         private Label lblGap;
         private Label lblUnit;
+        private Label lblPos;
         private Label lblStatus;
         private RoundButton btnTheme;
         private PillToggle chkTopMost;
-        private RoundButton[] btnMainView = new RoundButton[6];
-        private PillToggle[] chkFace = new PillToggle[6];
+        private RoundButton btnTarget;
+        private QuickFaceCell[] cellFace = new QuickFaceCell[6];
+        private RoundButton btnPickPos;
+        private RoundButton btnAutoPos;
         private TextBox txtGap;
         private InputShell shellGap;
         private RoundButton btnApply;
@@ -780,6 +1164,10 @@ namespace NoteTool.Core
         private int i计时 = 0;
         private string s环境键 = "";
         private bool b允许生成 = false;
+        private bool b落点中 = false;
+        private DateTime dt上次跟随 = DateTime.MinValue;
+        private double d上次跟随X = 0.0;
+        private double d上次跟随Y = 0.0;
 
         private QuickViewMeasure m测量 = null;
         private bool b已识别 = false;
@@ -788,6 +1176,10 @@ namespace NoteTool.Core
         private double d间距 = 0.0;
         private string s主题 = "auto";
         private bool b置顶 = true;
+        private string s指定零件 = "";
+        private bool b使用鼠标位置 = false;
+        private double d主视图X = 0.0;
+        private double d主视图Y = 0.0;
 
         public QuickViewForm()
         {
@@ -803,13 +1195,14 @@ namespace NoteTool.Core
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
-            ClientSize = new Size(580, 452);
-            MinimumSize = new Size(540, 440);
+            ClientSize = new Size(600, 560);
+            MinimumSize = new Size(560, 530);
             TopMost = b置顶;
 
             建界面();
             应用主题();
             排界面();
+            更新位置按钮();
 
             Resize += delegate { 排界面(); };
 
@@ -882,37 +1275,51 @@ namespace NoteTool.Core
             lblScope.TextAlign = ContentAlignment.MiddleLeft;
             Controls.Add(lblScope);
 
-            lblMain = new Label();
-            lblMain.AutoSize = false;
-            lblMain.TextAlign = ContentAlignment.MiddleLeft;
-            lblMain.Text = "主视图（选哪个方向作为主视图）";
-            Controls.Add(lblMain);
+            lblTarget = new Label();
+            lblTarget.AutoSize = false;
+            lblTarget.TextAlign = ContentAlignment.MiddleLeft;
+            lblTarget.Text = "识别对象";
+            Controls.Add(lblTarget);
 
-            for (int i = 0; i < 6; i++)
-            {
-                int idx = i;
-                btnMainView[i] = new RoundButton();
-                btnMainView[i].Text = QuickViewEngine.FaceNames[i];
-                btnMainView[i].Accent = (i == (int)e主视图);
-                btnMainView[i].Click += delegate { 选主视图((QuickFace)idx); };
-                Controls.Add(btnMainView[i]);
-            }
+            btnTarget = new RoundButton();
+            btnTarget.AlignLeft = true;
+            btnTarget.Text = "识别对象：正在识别... ▾";
+            btnTarget.Click += delegate { 弹出零件菜单(); };
+            Controls.Add(btnTarget);
 
             lblFaces = new Label();
             lblFaces.AutoSize = false;
             lblFaces.TextAlign = ContentAlignment.MiddleLeft;
-            lblFaces.Text = "六面视图（勾选要生成的视图，主视图自动保留）";
+            lblFaces.Text = "六面视图（点按方向设为主视图，左侧勾选框控制是否生成）";
             Controls.Add(lblFaces);
 
             for (int i = 0; i < 6; i++)
             {
                 int idx = i;
-                chkFace[i] = new PillToggle();
-                chkFace[i].Text = QuickViewEngine.FaceNames[i];
-                chkFace[i].Checked = arr勾选[i];
-                chkFace[i].CheckedChanged += delegate { 勾选变化(idx); };
-                Controls.Add(chkFace[i]);
+                cellFace[i] = new QuickFaceCell();
+                cellFace[i].FaceIndex = i;
+                cellFace[i].Main = (i == (int)e主视图);
+                cellFace[i].Checked = arr勾选[i];
+                cellFace[i].MainRequested += delegate { 选主视图((QuickFace)idx); };
+                cellFace[i].CheckRequested += delegate(bool b勾) { 勾选变化(idx, b勾); };
+                Controls.Add(cellFace[i]);
             }
+
+            btnPickPos = new RoundButton();
+            btnPickPos.Text = "鼠标落点";
+            btnPickPos.Click += delegate { 进入鼠标落点(); };
+            Controls.Add(btnPickPos);
+
+            btnAutoPos = new RoundButton();
+            btnAutoPos.Text = "居中";
+            btnAutoPos.Click += delegate { 恢复居中位置(); };
+            Controls.Add(btnAutoPos);
+
+            lblPos = new Label();
+            lblPos.AutoSize = false;
+            lblPos.TextAlign = ContentAlignment.MiddleLeft;
+            lblPos.Text = "主视图位置：图纸居中";
+            Controls.Add(lblPos);
 
             lblGap = new Label();
             lblGap.AutoSize = false;
@@ -970,32 +1377,83 @@ namespace NoteTool.Core
             chkTopMost.SetBounds(btnTheme.Left - 8 - 68, top, 68, 24);
             lblPart.SetBounds(m, top, chkTopMost.Left - m - 8, 24);
 
-            lblScope.SetBounds(m, top + 30, w - 2 * m, 42);
+            lblTarget.SetBounds(m, top + 30, 66, 28);
+            btnTarget.SetBounds(m + 68, top + 30, w - 2 * m - 68, 28);
 
-            lblMain.SetBounds(m, top + 80, w - 2 * m, 22);
+            lblScope.SetBounds(m, top + 64, w - 2 * m, 42);
+
+            lblFaces.SetBounds(m, top + 112, w - 2 * m, 20);
+
+            int gridTop = top + 136;
             int gap = 6;
-            int bw = (w - 2 * m - gap * 5) / 6;
+            int cellW = (w - 2 * m - gap * 3) / 4;
+            int cellH = 32;
+            int[] arr槽 = 计算面槽位();
             for (int i = 0; i < 6; i++)
-                btnMainView[i].SetBounds(m + i * (bw + gap), top + 104, bw, 28);
+            {
+                int slot = arr槽[i];
+                int col = 1, row = 1;
+                switch (slot)
+                {
+                    case 1: col = 1; row = 0; break;
+                    case 2: col = 1; row = 2; break;
+                    case 3: col = 0; row = 1; break;
+                    case 4: col = 2; row = 1; break;
+                    case 5: col = 3; row = 1; break;
+                    default: col = 1; row = 1; break;
+                }
+                int cx = m + col * (cellW + gap);
+                int cy = gridTop + row * (cellH + gap);
+                cellFace[i].SetBounds(cx, cy, cellW, cellH);
+            }
 
-            lblFaces.SetBounds(m, top + 140, w - 2 * m, 22);
-            int fg = 4;
-            int fw = (w - 2 * m - fg * 5) / 6;
-            for (int i = 0; i < 6; i++)
-                chkFace[i].SetBounds(m + i * (fw + fg), top + 164, fw, 24);
+            int posTop = gridTop + cellH * 3 + gap * 2 + 10;
+            btnPickPos.SetBounds(m, posTop, 92, 28);
+            btnAutoPos.SetBounds(m + 100, posTop, 56, 28);
+            lblPos.SetBounds(m + 164, posTop, w - 2 * m - 164, 28);
 
-            lblGap.SetBounds(m, top + 200, 60, 24);
-            shellGap.SetBounds(m + 64, top + 200, 66, 24);
-            lblUnit.SetBounds(m + 136, top + 200, w - 2 * m - 136, 24);
+            int gapTop = posTop + 34;
+            lblGap.SetBounds(m, gapTop, 60, 24);
+            shellGap.SetBounds(m + 64, gapTop, 66, 24);
+            lblUnit.SetBounds(m + 136, gapTop, w - 2 * m - 136, 24);
 
             int by = h - m - 30;
-            int statusTop = top + 234;
-            int statusHeight = Math.Max(40, by - 12 - statusTop);
+            int statusTop = gapTop + 30;
+            int statusHeight = Math.Max(44, by - 12 - statusTop);
             lblStatus.SetBounds(m, statusTop, w - 2 * m, statusHeight);
 
             btnClose.SetBounds(w - m - 68, by, 68, 30);
             btnRefresh.SetBounds(btnClose.Left - 8 - 86, by, 86, 30);
             btnApply.SetBounds(btnRefresh.Left - 8 - 108, by, 108, 30);
+        }
+
+        /// <summary>按当前主视图/投影角计算每个面按钮在六面展开图中的槽位（0主 1上 2下 3左 4右 5最右）。</summary>
+        private int[] 计算面槽位()
+        {
+            int[] arr槽 = new int[6];
+            // 兜底：第一角、主视图 Front 时的展开位置
+            arr槽[(int)QuickFace.Front] = 0;
+            arr槽[(int)QuickFace.Bottom] = 1;
+            arr槽[(int)QuickFace.Top] = 2;
+            arr槽[(int)QuickFace.Right] = 3;
+            arr槽[(int)QuickFace.Left] = 4;
+            arr槽[(int)QuickFace.Back] = 5;
+
+            if (b已识别 && m测量 != null && m测量.Valid && m测量.Faces != null && m测量.Faces[0] != null)
+            {
+                try
+                {
+                    double dW, dH;
+                    List<QuickViewSlot> list = QuickViewEngine.计算布局(m测量, e主视图, arr勾选, d间距, 1, out dW, out dH);
+                    if (list != null && list.Count == 6)
+                    {
+                        for (int i = 0; i < list.Count; i++)
+                            arr槽[(int)list[i].Face] = list[i].Slot;
+                    }
+                }
+                catch { }
+            }
+            return arr槽;
         }
 
         private void 应用主题()
@@ -1004,12 +1462,12 @@ namespace NoteTool.Core
             BackColor = UiTheme.Bg;
             ForeColor = UiTheme.Text;
 
-            Label[] labels = new Label[] { lblPart, lblScope, lblMain, lblFaces, lblGap, lblUnit, lblStatus };
+            Label[] labels = new Label[] { lblPart, lblTarget, lblScope, lblFaces, lblGap, lblUnit, lblPos, lblStatus };
             for (int i = 0; i < labels.Length; i++)
             {
                 if (labels[i] == null) continue;
                 labels[i].BackColor = Color.Transparent;
-                if (labels[i] == lblScope || labels[i] == lblStatus || labels[i] == lblUnit)
+                if (labels[i] == lblScope || labels[i] == lblStatus || labels[i] == lblUnit || labels[i] == lblPos || labels[i] == lblTarget)
                     labels[i].ForeColor = UiTheme.SubText;
                 else
                     labels[i].ForeColor = UiTheme.Text;
@@ -1018,11 +1476,13 @@ namespace NoteTool.Core
             if (btnTheme != null) btnTheme.Invalidate();
             if (chkTopMost != null) chkTopMost.Invalidate();
             if (shellGap != null) shellGap.ApplyTheme();
+            if (btnTarget != null) btnTarget.Invalidate();
             for (int i = 0; i < 6; i++)
             {
-                if (btnMainView[i] != null) btnMainView[i].Invalidate();
-                if (chkFace[i] != null) chkFace[i].Invalidate();
+                if (cellFace[i] != null) cellFace[i].Invalidate();
             }
+            if (btnPickPos != null) btnPickPos.Invalidate();
+            if (btnAutoPos != null) btnAutoPos.Invalidate();
             if (btnApply != null) btnApply.Invalidate();
             if (btnRefresh != null) btnRefresh.Invalidate();
             if (btnClose != null) btnClose.Invalidate();
@@ -1066,45 +1526,116 @@ namespace NoteTool.Core
         {
             if (e主视图 == f) return;
             e主视图 = f;
-            if (!arr勾选[(int)f])
-            {
-                arr勾选[(int)f] = true;
-                b更新界面 = true;
-                chkFace[(int)f].Checked = true;
-                b更新界面 = false;
-            }
-            更新主视图按钮();
+            if (!arr勾选[(int)f]) arr勾选[(int)f] = true;
+            if (cellFace[(int)f] != null) cellFace[(int)f].Checked = true;
+            更新六面按钮();
+            排界面();
             存设置();
             安排预览();
         }
 
-        private void 更新主视图按钮()
+        private void 更新六面按钮()
         {
             for (int i = 0; i < 6; i++)
             {
-                bool sel = (i == (int)e主视图);
-                if (btnMainView[i].Accent != sel)
-                {
-                    btnMainView[i].Accent = sel;
-                    btnMainView[i].Invalidate();
-                }
+                if (cellFace[i] == null) continue;
+                cellFace[i].Main = (i == (int)e主视图);
+                cellFace[i].Checked = arr勾选[i];
+                cellFace[i].Invalidate();
             }
         }
 
-        private void 勾选变化(int idx)
+        private void 勾选变化(int idx, bool b勾)
         {
             if (b更新界面) return;
-            if (idx == (int)e主视图 && !chkFace[idx].Checked)
+            if (idx == (int)e主视图 && !b勾)
             {
-                b更新界面 = true;
-                chkFace[idx].Checked = true;
-                b更新界面 = false;
+                if (cellFace[idx] != null)
+                {
+                    cellFace[idx].Checked = true;
+                    cellFace[idx].Invalidate();
+                }
                 lblStatus.Text = "主视图必须保留，不能取消勾选。";
                 return;
             }
-            arr勾选[idx] = chkFace[idx].Checked;
+            arr勾选[idx] = b勾;
             存设置();
             安排预览();
+        }
+
+        private void 弹出零件菜单()
+        {
+            if (m测量 == null || m测量.PartOptions == null || m测量.PartOptions.Count == 0) return;
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Renderer = new ThemedMenuRenderer();
+            menu.ShowImageMargin = false;
+            menu.ShowCheckMargin = false;
+            menu.Font = new Font("Microsoft YaHei", 9f);
+            menu.BackColor = UiTheme.Card;
+            menu.ForeColor = UiTheme.Text;
+            menu.MinimumSize = new Size(280, 0);
+
+            string s当前 = m测量.SelectedPartName == null ? "" : m测量.SelectedPartName;
+            for (int i = 0; i < m测量.PartOptions.Count; i++)
+            {
+                QuickViewPartOption opt = m测量.PartOptions[i];
+                ToolStripMenuItem item = new ToolStripMenuItem();
+                bool b选中 = string.Equals(opt.Key, s当前, StringComparison.OrdinalIgnoreCase);
+                string s前缀 = b选中 ? "● " : "　 ";
+                string s文字;
+                if (string.IsNullOrEmpty(opt.Key))
+                {
+                    s文字 = "整个装配体（" + m测量.PartOptionCount + " 个零件）";
+                }
+                else
+                {
+                    s文字 = opt.DisplayName;
+                }
+                if (i == 1)
+                {
+                    ToolStripSeparator sep = new ToolStripSeparator();
+                    menu.Items.Add(sep);
+                }
+                item.Text = s前缀 + s文字;
+                item.ForeColor = UiTheme.Text;
+                item.BackColor = UiTheme.Card;
+                string s键 = opt.Key;
+                item.Click += delegate { 切换零件(s键); };
+                menu.Items.Add(item);
+            }
+            menu.Show(btnTarget, new System.Drawing.Point(0, btnTarget.Height + 2));
+        }
+
+        private void 切换零件(string s零件键)
+        {
+            if (s零件键 == null) s零件键 = "";
+            if (string.Equals(s零件键, s指定零件, StringComparison.OrdinalIgnoreCase)) return;
+            s指定零件 = s零件键;
+            存设置();
+            重新识别();
+        }
+
+        private void 恢复居中位置()
+        {
+            if (!b使用鼠标位置) return;
+            b使用鼠标位置 = false;
+            更新位置按钮();
+            安排预览();
+        }
+
+        private void 更新位置按钮()
+        {
+            if (btnPickPos != null)
+            {
+                if (btnPickPos.Accent != b使用鼠标位置)
+                {
+                    btnPickPos.Accent = b使用鼠标位置;
+                    btnPickPos.Invalidate();
+                }
+            }
+            if (btnAutoPos != null) btnAutoPos.Enabled = b使用鼠标位置;
+            if (lblPos != null && !b使用鼠标位置)
+                lblPos.Text = "主视图位置：图纸居中";
         }
 
         private bool 读间距(out double d)
@@ -1132,6 +1663,97 @@ namespace NoteTool.Core
             安排预览();
         }
 
+        private void 进入鼠标落点()
+        {
+            if (!b已识别 || m测量 == null || b落点中) return;
+            double d旧X = d主视图X, d旧Y = d主视图Y;
+            bool b旧使用 = b使用鼠标位置;
+
+            bool b已锁定 = false;
+            int i旧游标视图 = 1;
+            UFSession uf = UFSession.GetUFSession();
+            string s错误 = "";
+            try
+            {
+                try { uf.Ui.AskCursorView(out i旧游标视图); }
+                catch { i旧游标视图 = 1; }
+                uf.Ui.SetCursorView(1);   // Work View：屏幕位置返回图纸坐标
+                try { uf.Ui.LockUgAccess(UFConstants.UF_UI_FROM_CUSTOM); b已锁定 = true; }
+                catch { }
+
+                b落点中 = true;
+                dt上次跟随 = DateTime.MinValue;
+                try { Hide(); } catch { }
+                lblStatus.Text = "鼠标跟随中：移动鼠标选择主视图中心，左键落点，右键取消...";
+                Refresh();
+                Application.DoEvents();
+
+                double[] d屏幕点 = new double[3];
+                NXOpen.Tag tag视图 = NXOpen.Tag.Null;
+                int i响应 = 0;
+                uf.Ui.SpecifyScreenPosition("移动鼠标选择主视图中心，左键落点 / 右键取消",
+                    new UFUi.MotionFnT(鼠标移动回调), IntPtr.Zero, d屏幕点, out tag视图, out i响应);
+
+                if (i响应 == UFConstants.UF_UI_PICK_RESPONSE && d屏幕点 != null && d屏幕点.Length >= 2
+                    && !double.IsNaN(d屏幕点[0]) && !double.IsNaN(d屏幕点[1]))
+                {
+                    d主视图X = d屏幕点[0];
+                    d主视图Y = d屏幕点[1];
+                    b使用鼠标位置 = true;
+                }
+                else
+                {
+                    d主视图X = d旧X;
+                    d主视图Y = d旧Y;
+                    b使用鼠标位置 = b旧使用;
+                }
+            }
+            catch (Exception ex)
+            {
+                d主视图X = d旧X;
+                d主视图Y = d旧Y;
+                b使用鼠标位置 = b旧使用;
+                s错误 = "鼠标落点失败：" + ex.Message;
+            }
+            finally
+            {
+                b落点中 = false;
+                if (b已锁定) { try { uf.Ui.UnlockUgAccess(UFConstants.UF_UI_FROM_CUSTOM); } catch { } }
+                try { uf.Ui.SetCursorView(i旧游标视图); } catch { }
+                try { if (!Visible) { Show(); Activate(); } } catch { }
+                更新位置按钮();
+                b预览脏 = false;
+                刷新预览();
+                if (s错误.Length > 0) lblStatus.Text = s错误;
+            }
+        }
+
+        private void 鼠标移动回调(double[] d屏幕点, ref UFUi.MotionCbData 数据, IntPtr 用户数据)
+        {
+            try
+            {
+                if (d屏幕点 == null || d屏幕点.Length < 2) return;
+                double x = d屏幕点[0], y = d屏幕点[1];
+                if (double.IsNaN(x) || double.IsNaN(y)) return;
+                DateTime now = DateTime.UtcNow;
+                bool b时间到 = (now - dt上次跟随).TotalMilliseconds >= 55.0;
+                bool b移动够 = Math.Abs(x - d上次跟随X) >= 0.25 || Math.Abs(y - d上次跟随Y) >= 0.25;
+                if (!b时间到 && !b移动够) return;
+                if ((now - dt上次跟随).TotalMilliseconds < 25.0) return;
+
+                dt上次跟随 = now;
+                d上次跟随X = x;
+                d上次跟随Y = y;
+                d主视图X = x;
+                d主视图Y = y;
+                b使用鼠标位置 = true;
+                刷新预览();
+            }
+            catch
+            {
+            }
+        }
+
         private void 安排预览()
         {
             b预览脏 = true;
@@ -1147,9 +1769,13 @@ namespace NoteTool.Core
             Application.DoEvents();
 
             QuickViewMeasure m新;
-            bool ok = QuickViewEngine.识别当前装配体(out m新);
+            bool ok = QuickViewEngine.识别当前装配体(s指定零件, out m新);
             m测量 = m新;
             b已识别 = ok;
+            if (ok && m新 != null)
+            {
+                s指定零件 = m新.SelectedPartName == null ? "" : m新.SelectedPartName;
+            }
             s环境键 = 取环境键();
             try { Cursor = Cursors.Default; }
             catch { }
@@ -1158,6 +1784,7 @@ namespace NoteTool.Core
             {
                 b允许生成 = false;
                 btnApply.Enabled = false;
+                btnTarget.Enabled = false;
                 lblPart.Text = "当前：" + (string.IsNullOrEmpty(m新.WorkName) ? "未打开部件" : m新.WorkName);
                 lblScope.Text = "";
                 lblStatus.Text = "识别失败：" + m新.Error;
@@ -1167,6 +1794,7 @@ namespace NoteTool.Core
 
             if (!arr勾选[(int)e主视图]) arr勾选[(int)e主视图] = true;
             更新界面数据();
+            更新位置按钮();
             b预览脏 = false;
             刷新预览();
         }
@@ -1175,8 +1803,22 @@ namespace NoteTool.Core
         {
             lblPart.Text = "当前：" + m测量.WorkName + "  /  图纸：" + m测量.SheetName;
 
+            bool b单零件 = !string.IsNullOrEmpty(m测量.SelectedPartName);
+            btnTarget.Enabled = m测量.PartOptions != null && m测量.PartOptions.Count > 1;
+            if (b单零件)
+                btnTarget.Text = "识别对象：零件  " + m测量.SelectedPartLabel + "  ▾";
+            else if (m测量.IsAssembly && m测量.PartOptionCount > 0)
+                btnTarget.Text = "识别对象：整个装配体  " + m测量.AssemblyName + "（" + m测量.PartOptionCount + " 个零件） ▾";
+            else
+                btnTarget.Text = "识别对象：当前部件  " + m测量.WorkName + " ▾";
+
             string sScope;
-            if (m测量.IsAssembly && m测量.ComponentCount > 0)
+            if (b单零件)
+            {
+                sScope = "识别范围：当前装配体 " + m测量.AssemblyName + "  →  单零件 " + m测量.SelectedPartLabel
+                    + "（共 " + m测量.PartOptionCount + " 个零件可选）";
+            }
+            else if (m测量.IsAssembly && m测量.ComponentCount > 0)
             {
                 sScope = "识别范围：当前装配体 " + m测量.AssemblyName + "（" + m测量.ComponentCount + " 个组件）";
             }
@@ -1194,13 +1836,9 @@ namespace NoteTool.Core
             lblScope.Text = sScope;
 
             b更新界面 = true;
-            for (int i = 0; i < 6; i++)
-            {
-                chkFace[i].Checked = arr勾选[i];
-                chkFace[i].Invalidate();
-            }
+            更新六面按钮();
             b更新界面 = false;
-            更新主视图按钮();
+            排界面();
         }
 
         private void 刷新预览()
@@ -1230,6 +1868,12 @@ namespace NoteTool.Core
             }
 
             List<QuickViewSlot> list = QuickViewEngine.计算布局(m测量, e主视图, arr勾选, dGap, iN, out dW, out dH);
+            double d实际主X = 0.0, d实际主Y = 0.0;
+            if (b使用鼠标位置)
+            {
+                list = QuickViewEngine.按主视图中心移动(list, d主视图X, d主视图Y, m测量.SheetLength, m测量.SheetHeight, 5.0,
+                    out d实际主X, out d实际主Y);
+            }
             int count = 0;
             for (int i = 0; i < list.Count; i++)
             {
@@ -1250,11 +1894,26 @@ namespace NoteTool.Core
             b允许生成 = true;
             btnApply.Enabled = true;
 
+            if (lblPos != null)
+            {
+                if (b使用鼠标位置)
+                    lblPos.Text = "主视图中心：" + d实际主X.ToString("0.#") + ", " + d实际主Y.ToString("0.#") + " mm（鼠标落点）";
+                else
+                    lblPos.Text = "主视图位置：图纸居中";
+            }
+            if (btnPickPos != null)
+            {
+                bool sel = b使用鼠标位置;
+                if (btnPickPos.Accent != sel) { btnPickPos.Accent = sel; btnPickPos.Invalidate(); }
+            }
+            if (btnAutoPos != null) btnAutoPos.Enabled = b使用鼠标位置;
+
             double d实际比例 = m测量.DefaultScale / iN;
             string s比例 = d实际比例 > 0.0000001 ? "1:" + (1.0 / d实际比例).ToString("0.##") : "?";
-            string msg = "实时预览（橙色）：" + count + " 个视图，主视图 " + QuickViewEngine.FaceNames[(int)e主视图]
+            string msg = (b落点中 ? "鼠标跟随中（左键落点，右键取消）：" : "实时预览（橙色）：") + count + " 个视图，主视图 " + QuickViewEngine.FaceNames[(int)e主视图]
                 + "，间距 " + dGap.ToString("0.##") + " mm" + (dGap <= 0.0001 ? "（贴最近）" : "")
-                + "，占用 " + dW.ToString("0.#") + " × " + dH.ToString("0.#") + " mm，已居中。";
+                + "，占用 " + dW.ToString("0.#") + " × " + dH.ToString("0.#") + " mm，"
+                + (b使用鼠标位置 ? ("主视图中心 (" + d实际主X.ToString("0.#") + ", " + d实际主Y.ToString("0.#") + ") mm") : "已居中") + "。";
             if (iN > 1) msg += " 默认比例放不下，自动缩小为 " + s比例 + "。";
             else msg += " 比例 " + s比例 + "。";
             lblStatus.Text = msg;
@@ -1293,7 +1952,7 @@ namespace NoteTool.Core
             Refresh();
             Application.DoEvents();
 
-            QuickBuildResult r = QuickViewEngine.生成(m测量, e主视图, arr勾选, dGap);
+            QuickBuildResult r = QuickViewEngine.生成(m测量, e主视图, arr勾选, dGap, b使用鼠标位置, d主视图X, d主视图Y);
             try { Cursor = Cursors.Default; }
             catch { }
 
@@ -1402,6 +2061,7 @@ namespace NoteTool.Core
                     else if (key == "gap") double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d间距);
                     else if (key == "theme") s主题 = value;
                     else if (key == "topmost") b置顶 = (value == "1");
+                    else if (key == "part") s指定零件 = value;
                 }
                 if (d间距 < 0.0 || d间距 > 500.0) d间距 = 0.0;
                 if (s主题 != "auto" && s主题 != "light" && s主题 != "dark") s主题 = "auto";
@@ -1425,6 +2085,7 @@ namespace NoteTool.Core
                 sb.AppendLine("gap=" + d间距.ToString("0.##", CultureInfo.InvariantCulture));
                 sb.AppendLine("theme=" + s主题);
                 sb.AppendLine("topmost=" + (b置顶 ? "1" : "0"));
+                sb.AppendLine("part=" + (s指定零件 == null ? "" : s指定零件));
                 File.WriteAllText(设置路径(), sb.ToString(), Encoding.UTF8);
             }
             catch

@@ -1,9 +1,9 @@
-﻿; HTNX工具箱安装包脚本
+; HTNX工具箱安装包脚本
 ; 生成：ISCC.exe installer\NXNoteTools.iss
 ; 依赖：..\prebuilt_nx2306 下的运行时文件、installer\ChineseSimplified.isl
 
 #define MyAppName "HTNX工具箱"
-#define MyAppVersion "2026.12.25.2"
+#define MyAppVersion "2026.12.25.3"
 #define MyAppPublisher "石家庄东普电子有限公司"
 #define MyAppId "{{1F40C604-9456-4BCD-88BF-6A67599A6FCB}"
 
