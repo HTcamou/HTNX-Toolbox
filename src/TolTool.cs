@@ -269,6 +269,7 @@ namespace NoteTool.Core
             LoadUiState();
             if (!string.IsNullOrEmpty(themeOverride)) themeMode = themeOverride;
             UiTheme.Apply(themeMode);
+            Icon = PluginIcon.Load(TolStore.BaseDir, "nx_tol_32");
 
             BuildUi();
             LoadPresets();

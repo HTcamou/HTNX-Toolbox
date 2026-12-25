@@ -1,22 +1,23 @@
 # 插件图标
 
-五个入口的图标取自「文件上传管理」项目的图标体系：
+五个入口和主图标取自「文件归档 / 项目图标 / 图标2 / htnx-toolbox」（甲 · 蓝底白符，管理规范见 `项目图标\00-图标库管理规范.md`）：
 
-- 源目录：`文件归档\文件管理系统\项目图标\图标1`
-- 视觉规则：蓝色底板 + 白色线性图形，与 `ribbon\png\24` 的工具条图标保持一致
+- 源目录：`C:\Users\Administrator\Documents\SynologyDrive\图纸资料\文件归档\文件管理系统\项目图标\图标2\htnx-toolbox`
+- 主图标：`png\{16,24,32,64,128,256}\htnx.png` + `app-icon.ico`
+- 视觉规则：蓝色圆角板 + 白色剪影，与文件归档、HT工具箱的蓝底图标同族
 - 语义对应：
-  - `NoteTool` → `ic-file-plus`（注释/新增说明）
-  - `TolTool` → `±`（公差）
-  - `LayoutTool` → `ic-window`（视图布局）
-  - `QuickViewTool` → 白色主视图 + 上下左右四个投影块（快速布置六面视图）
-  - `RetainedTool` → `ic-warning`（悬空/断链尺寸）
+  - `NoteTool` → `note`（注释卡片 + 加号）
+  - `TolTool` → `tol`（尺寸线 + ±）
+  - `LayoutTool` → `layout`（视图框 + 间距双向箭头）
+  - `QuickViewTool` → `quick`（主视图居中 + 四向投影框）
+  - `RetainedTool` → `check`（断开的尺寸线 + 警示牌）
 
-每个入口生成 16×16 和 24×24 两种 BMP：
+生成内容：
 
-- 16×16：`NoteTool.men` 菜单项图标
-- 24×24：`TolTool.tbr` 工具条按钮图标
-
-`icons-preview.png` 是五个入口的对应关系预览图。
+- `*-16.bmp` / `*-24.bmp`：NX 菜单和工具条用的 24 位 BMP（`build.ps1` 复制为 `nx_*_16/24.bmp`）
+- `*-32.png`：面板窗口图标（`build.ps1` 复制为 `nx_*_32.png`，由窗体按图标库 32 档读取）
+- `icons-preview.png`：安装包与开始菜单的图标对应关系预览
+- `..\installer\app-icon.ico`：安装包/卸载入口图标，从图标库 `app-icon.ico` 同步
 
 重新生成：
 
@@ -25,4 +26,4 @@
 .\build.ps1 -CoreOnly
 ```
 
-`build.ps1` 会把 `assets\icons` 中同名 BMP 覆盖到安装目录的 `application`，不会改动手工放在那里的模板和预设。
+`build.ps1` 会把 `assets\icons` 中同名 BMP/PNG 覆盖到安装目录的 `application`，不会改动手工放在那里的模板和预设。

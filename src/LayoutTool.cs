@@ -27,6 +27,7 @@ namespace NoteTool.Core
     {
         public static Form CreateForm(string baseDir)
         {
+            LayoutForm.IconBaseDir = baseDir;
             return new LayoutForm();
         }
     }
@@ -37,6 +38,8 @@ namespace NoteTool.Core
     /// </summary>
     public class LayoutForm : Form
     {
+        public static string IconBaseDir = "";
+
         private Label lblPart;
         private Label lblHint;
         private Label lblSelection;
@@ -84,6 +87,7 @@ namespace NoteTool.Core
         {
             LoadSettings();
             UiTheme.Apply(themeMode);
+            Icon = PluginIcon.Load(IconBaseDir, "nx_layout_32");
 
             Text = "HTNX工具箱 · 视图排版";
             Font = new Font("Microsoft YaHei", 9f);

@@ -26,6 +26,7 @@ namespace NoteTool.Core
     {
         public static Form CreateForm(string baseDir)
         {
+            QuickViewForm.IconBaseDir = baseDir;
             return new QuickViewForm();
         }
     }
@@ -1453,6 +1454,8 @@ namespace NoteTool.Core
     /// </summary>
     public class QuickViewForm : Form
     {
+        public static string IconBaseDir = "";
+
         private Label lblPart;
         private Label lblTarget;
         private Label lblScope;
@@ -1502,7 +1505,11 @@ namespace NoteTool.Core
         private QuickViewMeasure m测量 = null;
         private bool b已识别 = false;
         private QuickFace e主视图 = QuickFace.Front;
-        private bool[] arr勾选 = new bool[] { true, true, true, true, true, true };
+        // 勾选按“相对位置槽位”保存：0主 1上 2下 3左 4右 5对面。
+        // 换主视图时槽位上的勾选保持不变，只把该槽位对应的实际视图面换掉。
+        private bool[] arr槽选 = new bool[] { true, true, true, true, true, true };
+        // 兼容旧版按绝对面保存的 checked=，识别成功后按当前主视图换算成槽位勾选。
+        private bool[] arr旧面勾选 = null;
         private double d间距 = 0.0;
         private double d比例分子 = 1.0;
         private double d比例分母 = 1.0;
@@ -1518,6 +1525,7 @@ namespace NoteTool.Core
         {
             读设置();
             UiTheme.Apply(s主题);
+            Icon = PluginIcon.Load(IconBaseDir, "nx_quick_32");
 
             Text = "HTNX工具箱 · 快速视图";
             Font = new Font("Microsoft YaHei", 9f);
@@ -1637,9 +1645,10 @@ namespace NoteTool.Core
             lblFaceGroup.AutoSize = false;
             lblFaceGroup.TextAlign = ContentAlignment.MiddleLeft;
             lblFaceGroup.Font = new Font("Microsoft YaHei", 9f, FontStyle.Bold);
-            lblFaceGroup.Text = "六面视图选择（勾选要生成的面）";
+            lblFaceGroup.Text = "六面视图选择（按相对位置勾选）";
             Controls.Add(lblFaceGroup);
 
+            int[] arr初始槽位 = 计算面槽位();
             for (int i = 0; i < 6; i++)
             {
                 int idx = i;
@@ -1651,7 +1660,7 @@ namespace NoteTool.Core
 
                 cellCheck[i] = new QuickCheckCell();
                 cellCheck[i].FaceIndex = i;
-                cellCheck[i].Checked = arr勾选[i];
+                cellCheck[i].Checked = (i == (int)e主视图) || arr槽选[arr初始槽位[i]];
                 cellCheck[i].LockedMain = (i == (int)e主视图);
                 cellCheck[i].CheckRequested += delegate(bool b勾) { 勾选变化(idx, b勾); };
                 Controls.Add(cellCheck[i]);
@@ -1847,33 +1856,73 @@ namespace NoteTool.Core
             btnApply.SetBounds(btnRefresh.Left - 8 - 108, by, 108, 30);
         }
 
-        /// <summary>按当前主视图/投影角计算每个面按钮在六视图展开布局里的槽位（0主 1上 2下 3左 4右 5最右）。</summary>
-        private int[] 计算面槽位()
+        /// <summary>兜底：第一角、主视图 Front 时的展开位置（面→槽）。</summary>
+        private static int[] 默认面槽位()
         {
             int[] arr槽 = new int[6];
-            // 兜底：第一角、主视图 Front 时的展开位置
             arr槽[(int)QuickFace.Front] = 0;
             arr槽[(int)QuickFace.Bottom] = 1;
             arr槽[(int)QuickFace.Top] = 2;
             arr槽[(int)QuickFace.Right] = 3;
             arr槽[(int)QuickFace.Left] = 4;
             arr槽[(int)QuickFace.Back] = 5;
+            return arr槽;
+        }
 
-            if (b已识别 && m测量 != null && m测量.Valid && m测量.Faces != null && m测量.Faces[0] != null)
+        private bool 有有效测量()
+        {
+            return b已识别 && m测量 != null && m测量.Valid && m测量.Faces != null && m测量.Faces[0] != null;
+        }
+
+        /// <summary>按当前主视图/投影角计算每个面按钮在六视图展开布局里的槽位（面→槽，0主 1上 2下 3左 4右 5最右）。</summary>
+        private int[] 计算面槽位()
+        {
+            int[] arr槽 = 默认面槽位();
+            if (有有效测量())
             {
                 try
                 {
-                    double dW, dH;
-                    List<QuickViewSlot> list = QuickViewEngine.计算布局(m测量, e主视图, arr勾选, d间距, 1.0, out dW, out dH);
-                    if (list != null && list.Count == 6)
+                    int[] 槽面 = QuickViewEngine.取槽位面表(m测量, e主视图);
+                    bool b有效 = 槽面 != null && 槽面.Length == 6;
+                    bool[] b已用 = new bool[6];
+                    if (b有效)
                     {
-                        for (int i = 0; i < list.Count; i++)
-                            arr槽[(int)list[i].Face] = list[i].Slot;
+                        for (int s = 0; s < 6; s++)
+                        {
+                            int fi = 槽面[s];
+                            if (fi < 0 || fi > 5 || b已用[fi]) { b有效 = false; break; }
+                            b已用[fi] = true;
+                        }
+                    }
+                    if (b有效)
+                    {
+                        int[] arr新 = new int[6];
+                        for (int s = 0; s < 6; s++) arr新[槽面[s]] = s;
+                        arr槽 = arr新;
                     }
                 }
                 catch { }
             }
             return arr槽;
+        }
+
+        /// <summary>当前六视图展开布局下，槽位→实际视图面。</summary>
+        private int[] 取当前槽位面表()
+        {
+            int[] 面槽 = 计算面槽位();
+            int[] 槽面 = new int[6];
+            for (int i = 0; i < 6; i++) 槽面[面槽[i]] = i;
+            return 槽面;
+        }
+
+        /// <summary>把按相对槽位保存的勾选换算成引擎需要的按绝对面勾选。</summary>
+        private bool[] 当前面勾选()
+        {
+            bool[] 面选 = new bool[6];
+            int[] 槽面 = 取当前槽位面表();
+            for (int s = 0; s < 6; s++)
+                面选[槽面[s]] = (s == 0) || arr槽选[s];
+            return 面选;
         }
 
         private void 应用主题()
@@ -1951,8 +2000,9 @@ namespace NoteTool.Core
         {
             if (e主视图 == f) return;
             e主视图 = f;
-            if (!arr勾选[(int)f]) arr勾选[(int)f] = true;
-            if (cellCheck[(int)f] != null) cellCheck[(int)f].Checked = true;
+            // 勾选按相对槽位保留：换主视图后仍是“中间主视图 + 原来勾选的上/下/左/右/对面位置”，
+            // 只把各槽位对应的实际视图面换成新主视图的投影关系。槽位 0 永远勾选。
+            arr槽选[0] = true;
             更新六面按钮();
             排界面();
             存设置();
@@ -1961,17 +2011,20 @@ namespace NoteTool.Core
 
         private void 更新六面按钮()
         {
+            int[] arr槽位 = 计算面槽位();
             for (int i = 0; i < 6; i++)
             {
+                bool b主 = (i == (int)e主视图);
+                int slot = arr槽位[i];
                 if (cellMain[i] != null)
                 {
-                    cellMain[i].Selected = (i == (int)e主视图);
+                    cellMain[i].Selected = b主;
                     cellMain[i].Invalidate();
                 }
                 if (cellCheck[i] != null)
                 {
-                    cellCheck[i].Checked = arr勾选[i];
-                    cellCheck[i].LockedMain = (i == (int)e主视图);
+                    cellCheck[i].Checked = b主 || slot == 0 || arr槽选[slot];
+                    cellCheck[i].LockedMain = b主;
                     cellCheck[i].Invalidate();
                 }
             }
@@ -1980,8 +2033,11 @@ namespace NoteTool.Core
         private void 勾选变化(int idx, bool b勾)
         {
             if (b更新界面) return;
-            if (idx == (int)e主视图 && !b勾)
+            int[] arr槽位 = 计算面槽位();
+            int slot = arr槽位[idx];
+            if (idx == (int)e主视图 || slot == 0)
             {
+                arr槽选[0] = true;
                 if (cellCheck[idx] != null)
                 {
                     cellCheck[idx].Checked = true;
@@ -1990,7 +2046,7 @@ namespace NoteTool.Core
                 lblStatus.Text = "主视图是必选项，右侧已自动锁定勾选；要换主视图请在左侧重新选择。";
                 return;
             }
-            arr勾选[idx] = b勾;
+            arr槽选[slot] = b勾;
             if (cellCheck[idx] != null)
             {
                 cellCheck[idx].Checked = b勾;
@@ -2290,7 +2346,15 @@ namespace NoteTool.Core
                 return;
             }
 
-            if (!arr勾选[(int)e主视图]) arr勾选[(int)e主视图] = true;
+            // 兼容旧配置：把按绝对面保存的 checked= 按当前主视图换算成相对槽位勾选。
+            if (arr旧面勾选 != null)
+            {
+                int[] 槽面 = 取当前槽位面表();
+                for (int s = 0; s < 6; s++) arr槽选[s] = (s == 0) || arr旧面勾选[槽面[s]];
+                arr旧面勾选 = null;
+                存设置();
+            }
+            arr槽选[0] = true;
             更新界面数据();
             更新位置按钮();
             b预览脏 = false;
@@ -2393,7 +2457,8 @@ namespace NoteTool.Core
             double d缩小 = QuickViewEngine.比例转缩小倍数(dNum, dDen);
 
             double dW, dH;
-            List<QuickViewSlot> list = QuickViewEngine.计算布局(m测量, e主视图, arr勾选, dGap, d缩小, out dW, out dH);
+            bool[] b面勾选 = 当前面勾选();
+            List<QuickViewSlot> list = QuickViewEngine.计算布局(m测量, e主视图, b面勾选, dGap, d缩小, out dW, out dH);
             if (dW > m测量.SheetLength - 20.0 || dH > m测量.SheetHeight - 20.0)
             {
                 清真实预览();
@@ -2479,7 +2544,7 @@ namespace NoteTool.Core
                     if (!b已出内容)
                     {
                         清真实预览();
-                        QuickBuildResult r = QuickViewEngine.生成预览(m测量, e主视图, arr勾选, dGap, dNum, dDen,
+                        QuickBuildResult r = QuickViewEngine.生成预览(m测量, e主视图, b面勾选, dGap, dNum, dDen,
                             b使用鼠标位置, d主视图X, d主视图Y);
                         if (r.Success && r.CreatedViews != null && r.CreatedViews.Count > 0)
                         {
@@ -2602,7 +2667,8 @@ namespace NoteTool.Core
             Refresh();
             Application.DoEvents();
 
-            QuickBuildResult r = QuickViewEngine.生成(m测量, e主视图, arr勾选, dGap, dNum, dDen, b使用鼠标位置, d主视图X, d主视图Y);
+            bool[] b面勾选 = 当前面勾选();
+            QuickBuildResult r = QuickViewEngine.生成(m测量, e主视图, b面勾选, dGap, dNum, dDen, b使用鼠标位置, d主视图X, d主视图Y);
             try { Cursor = Cursors.Default; }
             catch { }
 
@@ -2688,6 +2754,8 @@ namespace NoteTool.Core
                 string path = 设置路径();
                 if (!File.Exists(path)) return;
                 string[] lines = File.ReadAllLines(path);
+                bool b已读槽选 = false;
+                arr旧面勾选 = null;
                 for (int i = 0; i < lines.Length; i++)
                 {
                     string line = lines[i].Trim();
@@ -2701,11 +2769,21 @@ namespace NoteTool.Core
                         for (int k = 0; k < 6; k++)
                             if (value == QuickViewEngine.FaceKeys[k]) e主视图 = (QuickFace)k;
                     }
-                    else if (key == "checked")
+                    else if (key == "slots")
                     {
                         if (value.Length == 6)
                         {
-                            for (int k = 0; k < 6; k++) arr勾选[k] = (value[k] == '1');
+                            for (int k = 0; k < 6; k++) arr槽选[k] = (value[k] == '1');
+                            b已读槽选 = true;
+                        }
+                    }
+                    else if (key == "checked")
+                    {
+                        // 旧版 checked= 按绝对视图面保存，稍后识别出主视图投影关系后再换算成槽位勾选。
+                        if (value.Length == 6)
+                        {
+                            arr旧面勾选 = new bool[6];
+                            for (int k = 0; k < 6; k++) arr旧面勾选[k] = (value[k] == '1');
                         }
                     }
                     else if (key == "gap") double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d间距);
@@ -2721,7 +2799,8 @@ namespace NoteTool.Core
                 if (double.IsNaN(d比例分子) || double.IsInfinity(d比例分子) || d比例分子 < 0.05 || d比例分子 > 1000.0) d比例分子 = 1.0;
                 if (double.IsNaN(d比例分母) || double.IsInfinity(d比例分母) || d比例分母 < 0.05 || d比例分母 > 1000.0) d比例分母 = 1.0;
                 if (s主题 != "auto" && s主题 != "light" && s主题 != "dark") s主题 = "auto";
-                if (!arr勾选[(int)e主视图]) arr勾选[(int)e主视图] = true;
+                if (b已读槽选) arr旧面勾选 = null;
+                arr槽选[0] = true;
             }
             catch
             {
@@ -2737,9 +2816,16 @@ namespace NoteTool.Core
             {
                 StringBuilder sb = new StringBuilder();
                 sb.AppendLine("main=" + QuickViewEngine.FaceKeys[(int)e主视图]);
-                string s勾 = "";
-                for (int i = 0; i < 6; i++) s勾 += (arr勾选[i] ? "1" : "0");
-                sb.AppendLine("checked=" + s勾);
+                string s槽 = "";
+                for (int i = 0; i < 6; i++) s槽 += (arr槽选[i] ? "1" : "0");
+                sb.AppendLine("slots=" + s槽);
+                if (有有效测量())
+                {
+                    bool[] b面选 = 当前面勾选();
+                    string s勾 = "";
+                    for (int i = 0; i < 6; i++) s勾 += (b面选[i] ? "1" : "0");
+                    sb.AppendLine("checked=" + s勾);
+                }
                 sb.AppendLine("gap=" + d间距.ToString("0.##", CultureInfo.InvariantCulture));
                 sb.AppendLine("scalenum=" + d比例分子.ToString("0.####", CultureInfo.InvariantCulture));
                 sb.AppendLine("scaleden=" + d比例分母.ToString("0.####", CultureInfo.InvariantCulture));
