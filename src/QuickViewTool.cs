@@ -1,10 +1,10 @@
 //=====================================================================
 //  HTNX工具箱 —— 快速视图（六面视图快速布置）
 //  识别范围固定为当前图纸对应的装配体：
-//    1) 现场临时创建六个方向 1:1 的基本视图，量出真实视图尺寸；
-//    2) 主视图单选、六面视图勾选分开选择，实时预览（主视图真实内容 + 橙色边框）；
+//    1) 现场按图纸默认比例临时创建六个方向的基本视图，量出真实视图尺寸并换算绝对比例；
+//    2) 主视图单选、六面视图勾选分开选择（两侧均为六视图展开布局），内容预览仅渲染主视图真实内容；
 //    3) 默认间距 0（贴最近），第一角/第三角按图纸设置自动摆放；
-//    4) 比例可调，默认 1:1，放不下时提示调整比例或减少视图。
+//    4) 比例分子:分母都可调（默认 1:1），放不下时提示调整比例或减少视图。
 //=====================================================================
 using System;
 using System.Collections.Generic;
@@ -142,6 +142,22 @@ namespace NoteTool.Core
     {
         public static readonly string[] FaceKeys = new string[] { "Front", "Back", "Left", "Right", "Top", "Bottom" };
         public static readonly string[] FaceNames = new string[] { "前视图", "后视图", "左视图", "右视图", "俯视图", "仰视图" };
+
+        /// <summary>把比例分子:分母格式化成界面文字（如 1:1、2:1、1:2.5）。</summary>
+        public static string 格式化比例(double 分子, double 分母)
+        {
+            if (分子 <= 0.0000001) 分子 = 1.0;
+            if (分母 <= 0.0000001) 分母 = 1.0;
+            return 分子.ToString("0.##", CultureInfo.InvariantCulture) + ":" + 分母.ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>把分子:分母换算成缩小倍数（1/缩放比例 = 分母/分子），供尺寸与比例计算使用。</summary>
+        public static double 比例转缩小倍数(double 分子, double 分母)
+        {
+            if (分子 <= 0.0000001) 分子 = 1.0;
+            if (分母 <= 0.0000001) 分母 = 1.0;
+            return 分母 / 分子;
+        }
 
         // 各方向建模视图的 Z 轴（视线方向），用来把“放在上/下/左/右”的投影反查成哪个面。
         private static readonly double[][] CanonicalZ = new double[][]
@@ -825,36 +841,92 @@ namespace NoteTool.Core
         //-----------------------------------------------------------------
         public static QuickBuildResult 生成(QuickViewMeasure m, QuickFace main, bool[] selected, double gap)
         {
-            return 生成(m, main, selected, gap, 1.0, false, 0.0, 0.0);
+            return 生成比例(m, main, selected, gap, 1.0, 1.0, false, 0.0, 0.0, false);
         }
 
-        public static QuickBuildResult 生成(QuickViewMeasure m, QuickFace main, bool[] selected, double gap,
-                                            bool b使用鼠标位置, double d主视图X, double d主视图Y)
-        {
-            return 生成(m, main, selected, gap, 1.0, b使用鼠标位置, d主视图X, d主视图Y);
-        }
-
+        /// <summary>兼容旧调用：denom 表示 1:denom。</summary>
         public static QuickBuildResult 生成(QuickViewMeasure m, QuickFace main, bool[] selected, double gap,
                                             double denom, bool b使用鼠标位置, double d主视图X, double d主视图Y)
         {
-            return 生成核心(m, main, selected, gap, denom, b使用鼠标位置, d主视图X, d主视图Y, false);
+            return 生成比例(m, main, selected, gap, 1.0, denom, b使用鼠标位置, d主视图X, d主视图Y, false);
         }
 
-        /// <summary>生成一套真实临时视图用于面板实时预览，返回的对象由调用方负责删除。</summary>
+        /// <summary>按绝对比例 比例分子:比例分母 生成全部所选视图（例如 1:1、1:2、2:1）。</summary>
+        public static QuickBuildResult 生成(QuickViewMeasure m, QuickFace main, bool[] selected, double gap,
+                                            double 比例分子, double 比例分母, bool b使用鼠标位置, double d主视图X, double d主视图Y)
+        {
+            return 生成比例(m, main, selected, gap, 比例分子, 比例分母, b使用鼠标位置, d主视图X, d主视图Y, false);
+        }
+
+        /// <summary>生成主视图真实临时预览（仅主视图，投影视图只由界面画框，避免整组视图重算卡顿）。</summary>
         public static QuickBuildResult 生成预览(QuickViewMeasure m, QuickFace main, bool[] selected, double gap,
                                               double denom, bool b使用鼠标位置, double d主视图X, double d主视图Y)
         {
-            return 生成核心(m, main, selected, gap, denom, b使用鼠标位置, d主视图X, d主视图Y, true);
+            return 生成比例(m, main, selected, gap, 1.0, denom, b使用鼠标位置, d主视图X, d主视图Y, true);
         }
 
-        private static QuickBuildResult 生成核心(QuickViewMeasure m, QuickFace main, bool[] selected, double gap,
-                                                double denom, bool b使用鼠标位置, double d主视图X, double d主视图Y, bool b预览)
+        public static QuickBuildResult 生成预览(QuickViewMeasure m, QuickFace main, bool[] selected, double gap,
+                                              double 比例分子, double 比例分母, bool b使用鼠标位置, double d主视图X, double d主视图Y)
+        {
+            return 生成比例(m, main, selected, gap, 比例分子, 比例分母, b使用鼠标位置, d主视图X, d主视图Y, true);
+        }
+
+        /// <summary>
+        /// 复用已有的主视图临时预览：比例没变时只移动视图，比例变了才刷视图比例；
+        /// 避免每次改勾选/间距都删掉重建真实视图。
+        /// </summary>
+        public static bool 更新预览主视图(QuickViewMeasure m, DraftingView view, double 比例分子, double 比例分母,
+                                        double 目标X, double 目标Y, out double 实际X, out double 实际Y)
+        {
+            实际X = 目标X;
+            实际Y = 目标Y;
+            if (m == null || view == null) return false;
+            try
+            {
+                if (比例分子 <= 0.0000001) 比例分子 = 1.0;
+                if (比例分母 <= 0.0000001) 比例分母 = 1.0;
+                Part work = NxHelper.WorkPart;
+                if (work == null) return false;
+
+                double d缩小 = 比例转缩小倍数(比例分子, 比例分母);
+                double d目标比例 = 比例分子 / 比例分母;
+                double d当前比例 = 0.0;
+                try { d当前比例 = view.Scale; } catch { }
+                if (d当前比例 <= 0.0 || Math.Abs(d当前比例 - d目标比例) > 0.0001)
+                {
+                    设置视图比例(work, view, d缩小, m.DefaultScale);
+                    try { view.UpdateDisplay(); } catch { }
+                }
+                对齐视图中心(view, 目标X, 目标Y);
+                try { view.UpdateDisplay(); } catch { }
+                对齐视图中心(view, 目标X, 目标Y);
+
+                double l, b, r, t;
+                if (取视图边框(view, out l, out b, out r, out t))
+                {
+                    实际X = (l + r) * 0.5;
+                    实际Y = (b + t) * 0.5;
+                }
+                try { work.Views.Refresh(); } catch { }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static QuickBuildResult 生成比例(QuickViewMeasure m, QuickFace main, bool[] selected, double gap,
+                                                double 比例分子, double 比例分母, bool b使用鼠标位置, double d主视图X, double d主视图Y, bool b预览)
         {
             QuickBuildResult r = new QuickBuildResult();
             Part work = null;
             try
             {
-                if (denom <= 0.0000001) denom = 1.0;
+                if (比例分子 <= 0.0000001) 比例分子 = 1.0;
+                if (比例分母 <= 0.0000001) 比例分母 = 1.0;
+                double denom = 比例转缩小倍数(比例分子, 比例分母);
+                string s比例 = 格式化比例(比例分子, 比例分母);
                 work = NxHelper.WorkPart;
                 if (work == null) { r.Message = "未打开部件。"; return r; }
                 DrawingSheet sheet = null;
@@ -871,8 +943,8 @@ namespace NoteTool.Core
                 List<QuickViewSlot> list = 计算布局(m, main, selected, gap, denom, out usedW, out usedH);
                 if (usedW > m.SheetLength - 20.0 || usedH > m.SheetHeight - 20.0)
                 {
-                    r.Message = "按比例 1:" + denom.ToString("0.##") + " 放不下全部所选视图（占用 "
-                        + usedW.ToString("0.#") + " × " + usedH.ToString("0.#") + " mm），请调大比例分母或减少勾选视图。";
+                    r.Message = "按比例 " + s比例 + " 放不下全部所选视图（占用 "
+                        + usedW.ToString("0.#") + " × " + usedH.ToString("0.#") + " mm），请调整比例或减少勾选视图。";
                     return r;
                 }
                 double d实际主X = 0.0, d实际主Y = 0.0;
@@ -888,6 +960,38 @@ namespace NoteTool.Core
                 arr视图[(int)sMain.Face] = vMain;
                 r.CreatedViews.Add(vMain);
                 对齐视图中心(vMain, sMain.X, sMain.Y);
+
+                // 内容预览只渲染主视图，其余投影视图仍按布局画橙色框，避免每次刷新重建整组视图
+                if (b预览)
+                {
+                    double ml, mb, mr, mt;
+                    if (取视图边框(vMain, out ml, out mb, out mr, out mt))
+                    {
+                        d实际主X = (ml + mr) * 0.5;
+                        d实际主Y = (mb + mt) * 0.5;
+                    }
+                    else
+                    {
+                        d实际主X = sMain.X;
+                        d实际主Y = sMain.Y;
+                    }
+                    try { vMain.UpdateDisplay(); } catch { }
+                    try { work.Views.Refresh(); } catch { }
+
+                    r.Success = true;
+                    r.ViewCount = 1;
+                    r.Scale = 0.0;
+                    try { r.Scale = vMain.Scale; } catch { }
+                    r.UsedWidth = usedW;
+                    r.UsedHeight = usedH;
+                    r.MainCenterX = d实际主X;
+                    r.MainCenterY = d实际主Y;
+                    r.ViewsByFace = arr视图;
+                    string s主对象 = string.IsNullOrEmpty(m.SelectedPartName) ? "整个装配体" : ("零件 " + m.SelectedPartLabel);
+                    r.Message = "内容预览（仅主视图）：" + s主对象 + "，主视图：" + FaceNames[(int)main]
+                        + "，比例 " + s比例 + "，占用 " + usedW.ToString("0.#") + " × " + usedH.ToString("0.#") + " mm。";
+                    return r;
+                }
 
                 // 2) 上 / 下 / 左 / 右：从主视图投影，保持标准投影关系
                 for (int s = 1; s <= 4; s++)
@@ -955,11 +1059,11 @@ namespace NoteTool.Core
                     对齐视图中心(arr视图[i], s.X, s.Y);
                     try { arr视图[i].UpdateDisplay(); } catch { }
                 }
-                double ml, mb, mr, mt;
-                if (取视图边框(vMain, out ml, out mb, out mr, out mt))
+                double ml2, mb2, mr2, mt2;
+                if (取视图边框(vMain, out ml2, out mb2, out mr2, out mt2))
                 {
-                    d实际主X = (ml + mr) * 0.5;
-                    d实际主Y = (mb + mt) * 0.5;
+                    d实际主X = (ml2 + mr2) * 0.5;
+                    d实际主Y = (mb2 + mt2) * 0.5;
                 }
                 try { work.Views.Refresh(); } catch { }
 
@@ -973,10 +1077,9 @@ namespace NoteTool.Core
                 r.MainCenterY = d实际主Y;
                 r.ViewsByFace = arr视图;
 
-                double ratio = denom;
                 string s对象 = string.IsNullOrEmpty(m.SelectedPartName) ? "整个装配体" : ("零件 " + m.SelectedPartLabel);
-                string msg = (b预览 ? "内容预览：" : "已生成 ") + r.CreatedViews.Count + " 个视图（" + s对象 + "，主视图：" + FaceNames[(int)main] + "），间距 " + gap.ToString("0.##") + " mm"
-                    + (gap <= 0.0001 ? "（贴最近）" : "") + "，比例 1:" + ratio.ToString("0.##")
+                string msg = "已生成 " + r.CreatedViews.Count + " 个视图（" + s对象 + "，主视图：" + FaceNames[(int)main] + "），间距 " + gap.ToString("0.##") + " mm"
+                    + (gap <= 0.0001 ? "（贴最近）" : "") + "，比例 " + s比例
                     + "，占用 " + usedW.ToString("0.#") + " × " + usedH.ToString("0.#") + " mm，"
                     + (b使用鼠标位置 ? ("主视图中心 (" + d实际主X.ToString("0.#") + ", " + d实际主Y.ToString("0.#") + ") mm") : "已居中布置") + "。";
                 r.Message = msg;
@@ -997,7 +1100,6 @@ namespace NoteTool.Core
                 return r;
             }
         }
-
         /// <summary>删除临时预览视图（按创建反序删，先删投影子视图再删主视图）。</summary>
         public static void 删除临时视图(Part work, IList<DraftingView> views)
         {
@@ -1171,7 +1273,7 @@ namespace NoteTool.Core
                 | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw
                 | ControlStyles.SupportsTransparentBackColor, true);
             Cursor = Cursors.Hand;
-            Font = new Font("Microsoft YaHei", 9f);
+            Font = new Font("Microsoft YaHei", 8f);
             TabStop = true;
         }
 
@@ -1211,8 +1313,8 @@ namespace NoteTool.Core
                 using (Pen p = new Pen(border)) g.DrawPath(p, path);
             }
 
-            int d = 14;
-            Rectangle radio = new Rectangle(9, (Height - d) / 2, d, d);
+            int d = 13;
+            Rectangle radio = new Rectangle(5, (Height - d) / 2, d, d);
             if (Selected)
             {
                 using (SolidBrush b = new SolidBrush(Color.White)) g.FillEllipse(b, radio);
@@ -1225,13 +1327,13 @@ namespace NoteTool.Core
                     g.DrawEllipse(p, radio);
             }
 
-            int rightPad = Selected ? 24 : 8;
-            Rectangle tr = new Rectangle(29, 0, Math.Max(1, Width - 29 - rightPad), Height);
+            int rightPad = Selected ? 17 : 4;
+            Rectangle tr = new Rectangle(21, 0, Math.Max(1, Width - 21 - rightPad), Height);
             TextRenderer.DrawText(g, QuickViewEngine.FaceNames[FaceIndex], Font, tr, textColor,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             if (Selected)
             {
-                Rectangle br = new Rectangle(Width - 22, 0, 16, Height);
+                Rectangle br = new Rectangle(Width - 16, 0, 12, Height);
                 TextRenderer.DrawText(g, "主", Font, br, Color.White,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
             }
@@ -1254,7 +1356,7 @@ namespace NoteTool.Core
                 | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw
                 | ControlStyles.SupportsTransparentBackColor, true);
             Cursor = Cursors.Hand;
-            Font = new Font("Microsoft YaHei", 9f);
+            Font = new Font("Microsoft YaHei", 8f);
             TabStop = true;
         }
 
@@ -1310,8 +1412,8 @@ namespace NoteTool.Core
                 using (Pen p = new Pen(border)) g.DrawPath(p, path);
             }
 
-            int box = 14;
-            Rectangle cb = new Rectangle(8, (Height - box) / 2, box, box);
+            int box = 13;
+            Rectangle cb = new Rectangle(4, (Height - box) / 2, box, box);
             using (GraphicsPath cp = UiDraw.RoundRect(cb, 3))
             {
                 if (Checked)
@@ -1333,13 +1435,13 @@ namespace NoteTool.Core
                 }
             }
 
-            int rightPad = LockedMain ? 26 : 8;
-            Rectangle tr = new Rectangle(28, 0, Math.Max(1, Width - 28 - rightPad), Height);
+            int rightPad = LockedMain ? 15 : 4;
+            Rectangle tr = new Rectangle(20, 0, Math.Max(1, Width - 20 - rightPad), Height);
             TextRenderer.DrawText(g, QuickViewEngine.FaceNames[FaceIndex], Font, tr, textColor,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             if (LockedMain)
             {
-                Rectangle br = new Rectangle(Width - 24, 0, 18, Height);
+                Rectangle br = new Rectangle(Width - 14, 0, 11, Height);
                 TextRenderer.DrawText(g, "主", Font, br, UiTheme.Accent,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
             }
@@ -1358,6 +1460,7 @@ namespace NoteTool.Core
         private Label lblFaceGroup;
         private Label lblGap;
         private Label lblScale;
+        private Label lblScaleColon;
         private Label lblScaleHint;
         private Label lblUnit;
         private Label lblPos;
@@ -1371,8 +1474,10 @@ namespace NoteTool.Core
         private Panel pnlDivider;
         private RoundButton btnPickPos;
         private RoundButton btnAutoPos;
-        private TextBox txtScale;
-        private InputShell shellScale;
+        private TextBox txtScaleNum;
+        private TextBox txtScaleDen;
+        private InputShell shellScaleNum;
+        private InputShell shellScaleDen;
         private TextBox txtGap;
         private InputShell shellGap;
         private RoundButton btnApply;
@@ -1380,9 +1485,12 @@ namespace NoteTool.Core
         private RoundButton btnClose;
         private System.Windows.Forms.Timer uiTimer;
         private List<DraftingView> list预览视图 = new List<DraftingView>();
+        private bool b有预览主视图 = false;
+        private QuickFace e预览主视图面 = QuickFace.Front;
 
         private bool b更新界面 = false;
         private bool b预览脏 = false;
+        private int i延迟计数 = 0;
         private int i计时 = 0;
         private string s环境键 = "";
         private bool b允许生成 = false;
@@ -1396,6 +1504,7 @@ namespace NoteTool.Core
         private QuickFace e主视图 = QuickFace.Front;
         private bool[] arr勾选 = new bool[] { true, true, true, true, true, true };
         private double d间距 = 0.0;
+        private double d比例分子 = 1.0;
         private double d比例分母 = 1.0;
         private bool b内容预览 = true;
         private string s主题 = "auto";
@@ -1447,6 +1556,11 @@ namespace NoteTool.Core
                 }
                 if (b预览脏)
                 {
+                    if (i延迟计数 > 0)
+                    {
+                        i延迟计数--;
+                        return;
+                    }
                     b预览脏 = false;
                     刷新预览();
                 }
@@ -1566,21 +1680,35 @@ namespace NoteTool.Core
             lblScale = new Label();
             lblScale.AutoSize = false;
             lblScale.TextAlign = ContentAlignment.MiddleLeft;
-            lblScale.Text = "比例 1 :";
+            lblScale.Text = "比例";
             Controls.Add(lblScale);
 
-            txtScale = new TextBox();
-            txtScale.BorderStyle = BorderStyle.None;
-            txtScale.TextAlign = HorizontalAlignment.Left;
-            txtScale.Text = d比例分母.ToString("0.##", CultureInfo.InvariantCulture);
-            txtScale.TextChanged += delegate { 比例改变(); };
-            shellScale = new InputShell(txtScale);
-            Controls.Add(shellScale);
+            txtScaleNum = new TextBox();
+            txtScaleNum.BorderStyle = BorderStyle.None;
+            txtScaleNum.TextAlign = HorizontalAlignment.Center;
+            txtScaleNum.Text = d比例分子.ToString("0.##", CultureInfo.InvariantCulture);
+            txtScaleNum.TextChanged += delegate { 比例改变(); };
+            shellScaleNum = new InputShell(txtScaleNum);
+            Controls.Add(shellScaleNum);
+
+            lblScaleColon = new Label();
+            lblScaleColon.AutoSize = false;
+            lblScaleColon.TextAlign = ContentAlignment.MiddleCenter;
+            lblScaleColon.Text = "：";
+            Controls.Add(lblScaleColon);
+
+            txtScaleDen = new TextBox();
+            txtScaleDen.BorderStyle = BorderStyle.None;
+            txtScaleDen.TextAlign = HorizontalAlignment.Center;
+            txtScaleDen.Text = d比例分母.ToString("0.##", CultureInfo.InvariantCulture);
+            txtScaleDen.TextChanged += delegate { 比例改变(); };
+            shellScaleDen = new InputShell(txtScaleDen);
+            Controls.Add(shellScaleDen);
 
             lblScaleHint = new Label();
             lblScaleHint.AutoSize = false;
             lblScaleHint.TextAlign = ContentAlignment.MiddleLeft;
-            lblScaleHint.Text = "默认 1（1:1），可输 2、2.5 等";
+            lblScaleHint.Text = "可输 1:1、1:2、2:1 等";
             Controls.Add(lblScaleHint);
 
             chkContent = new PillToggle();
@@ -1655,14 +1783,15 @@ namespace NoteTool.Core
 
             lblScope.SetBounds(m, top + 64, w - 2 * m, 42);
 
-            // 左侧主视图单选 / 右侧六面视图勾选，中间竖线分隔，位置固定不再随主视图跳来跳去
+            // 左侧主视图单选 / 右侧六面视图勾选，中间竖线分隔；
+            // 两侧都保持之前六视图展开布局：当前主视图居中，上下左右和对面按 4 列 × 3 行十字排布。
             int secTop = top + 112;
-            int divGap = 20;
+            int divGap = 16;
             int groupW = (w - 2 * m - divGap) / 2;
             int rightX = m + groupW + divGap;
-            int gap = 6;
-            int colW = (groupW - gap) / 2;
-            int cellH = 32;
+            int gap = 4;
+            int colW = (groupW - gap * 3) / 4;
+            int cellH = 30;
             int gridH = cellH * 3 + gap * 2;
 
             lblMainGroup.SetBounds(m, secTop, groupW, 20);
@@ -1670,12 +1799,23 @@ namespace NoteTool.Core
             pnlDivider.SetBounds(m + groupW + divGap / 2, secTop + 2, 1, 18 + gridH + 4);
 
             int gridTop = secTop + 24;
+            int[] arr槽位 = 计算面槽位();
             for (int i = 0; i < 6; i++)
             {
-                int row = i / 2;
-                int col = i % 2;
+                int slot = arr槽位[i];
+                int col = 1, row = 1;
+                switch (slot)
+                {
+                    case 1: col = 1; row = 0; break;
+                    case 2: col = 1; row = 2; break;
+                    case 3: col = 0; row = 1; break;
+                    case 4: col = 2; row = 1; break;
+                    case 5: col = 3; row = 1; break;
+                    default: col = 1; row = 1; break;
+                }
+                int cx = m + col * (colW + gap);
                 int cy = gridTop + row * (cellH + gap);
-                cellMain[i].SetBounds(m + col * (colW + gap), cy, colW, cellH);
+                cellMain[i].SetBounds(cx, cy, colW, cellH);
                 cellCheck[i].SetBounds(rightX + col * (colW + gap), cy, colW, cellH);
             }
 
@@ -1685,10 +1825,12 @@ namespace NoteTool.Core
             lblPos.SetBounds(m + 164, posTop, w - 2 * m - 164, 28);
 
             int scaleTop = posTop + 34;
-            lblScale.SetBounds(m, scaleTop, 60, 24);
-            shellScale.SetBounds(m + 62, scaleTop, 66, 24);
+            lblScale.SetBounds(m, scaleTop, 40, 24);
+            shellScaleNum.SetBounds(m + 42, scaleTop, 50, 24);
+            lblScaleColon.SetBounds(m + 92, scaleTop, 14, 24);
+            shellScaleDen.SetBounds(m + 106, scaleTop, 50, 24);
             chkContent.SetBounds(w - m - 96, scaleTop, 96, 24);
-            lblScaleHint.SetBounds(m + 136, scaleTop, chkContent.Left - 10 - (m + 136), 24);
+            lblScaleHint.SetBounds(m + 164, scaleTop, chkContent.Left - 10 - (m + 164), 24);
 
             int gapTop = scaleTop + 30;
             lblGap.SetBounds(m, gapTop, 60, 24);
@@ -1705,13 +1847,42 @@ namespace NoteTool.Core
             btnApply.SetBounds(btnRefresh.Left - 8 - 108, by, 108, 30);
         }
 
+        /// <summary>按当前主视图/投影角计算每个面按钮在六视图展开布局里的槽位（0主 1上 2下 3左 4右 5最右）。</summary>
+        private int[] 计算面槽位()
+        {
+            int[] arr槽 = new int[6];
+            // 兜底：第一角、主视图 Front 时的展开位置
+            arr槽[(int)QuickFace.Front] = 0;
+            arr槽[(int)QuickFace.Bottom] = 1;
+            arr槽[(int)QuickFace.Top] = 2;
+            arr槽[(int)QuickFace.Right] = 3;
+            arr槽[(int)QuickFace.Left] = 4;
+            arr槽[(int)QuickFace.Back] = 5;
+
+            if (b已识别 && m测量 != null && m测量.Valid && m测量.Faces != null && m测量.Faces[0] != null)
+            {
+                try
+                {
+                    double dW, dH;
+                    List<QuickViewSlot> list = QuickViewEngine.计算布局(m测量, e主视图, arr勾选, d间距, 1.0, out dW, out dH);
+                    if (list != null && list.Count == 6)
+                    {
+                        for (int i = 0; i < list.Count; i++)
+                            arr槽[(int)list[i].Face] = list[i].Slot;
+                    }
+                }
+                catch { }
+            }
+            return arr槽;
+        }
+
         private void 应用主题()
         {
             UiTheme.Apply(s主题);
             BackColor = UiTheme.Bg;
             ForeColor = UiTheme.Text;
 
-            Label[] labels = new Label[] { lblPart, lblTarget, lblScope, lblMainGroup, lblFaceGroup, lblGap, lblScale, lblScaleHint, lblUnit, lblPos, lblStatus };
+            Label[] labels = new Label[] { lblPart, lblTarget, lblScope, lblMainGroup, lblFaceGroup, lblGap, lblScale, lblScaleColon, lblScaleHint, lblUnit, lblPos, lblStatus };
             for (int i = 0; i < labels.Length; i++)
             {
                 if (labels[i] == null) continue;
@@ -1727,7 +1898,8 @@ namespace NoteTool.Core
             if (chkTopMost != null) chkTopMost.Invalidate();
             if (chkContent != null) chkContent.Invalidate();
             if (shellGap != null) shellGap.ApplyTheme();
-            if (shellScale != null) shellScale.ApplyTheme();
+            if (shellScaleNum != null) shellScaleNum.ApplyTheme();
+            if (shellScaleDen != null) shellScaleDen.ApplyTheme();
             if (btnTarget != null) btnTarget.Invalidate();
             for (int i = 0; i < 6; i++)
             {
@@ -1780,7 +1952,9 @@ namespace NoteTool.Core
             if (e主视图 == f) return;
             e主视图 = f;
             if (!arr勾选[(int)f]) arr勾选[(int)f] = true;
+            if (cellCheck[(int)f] != null) cellCheck[(int)f].Checked = true;
             更新六面按钮();
+            排界面();
             存设置();
             安排预览();
         }
@@ -1926,13 +2100,11 @@ namespace NoteTool.Core
             安排预览();
         }
 
-        private bool 读比例(out double d)
+        private static bool 解析比例数字(string s, out double d)
         {
             d = 1.0;
-            string s = txtScale == null ? "" : txtScale.Text.Trim();
-            if (s.Length == 0) return false;
-            s = s.Replace("：", ":");
-            if (s.StartsWith("1:")) s = s.Substring(2).Trim();
+            if (s == null) return false;
+            s = s.Trim().Replace("：", ":");
             if (s.Length == 0) return false;
             if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out d)
                 && !double.TryParse(s, NumberStyles.Float, CultureInfo.CurrentCulture, out d)) return false;
@@ -1941,19 +2113,47 @@ namespace NoteTool.Core
             return true;
         }
 
+        private bool 读比例(out double 分子, out double 分母)
+        {
+            分子 = 1.0;
+            分母 = 1.0;
+            string sNum = txtScaleNum == null ? "" : txtScaleNum.Text;
+            string sDen = txtScaleDen == null ? "" : txtScaleDen.Text;
+            // 兼容把整段 "1:2" 粘到其中一个框里的情况
+            if (sNum.Contains(":") || sNum.Contains("："))
+            {
+                string[] parts = sNum.Replace("：", ":").Split(':');
+                if (parts.Length != 2) return false;
+                sNum = parts[0];
+                if (string.IsNullOrWhiteSpace(sDen)) sDen = parts[1];
+            }
+            if (sDen.Contains(":") || sDen.Contains("："))
+            {
+                string[] parts = sDen.Replace("：", ":").Split(':');
+                if (parts.Length != 2) return false;
+                if (string.IsNullOrWhiteSpace(sNum)) sNum = parts[0];
+                sDen = parts[1];
+            }
+            if (!解析比例数字(sNum, out 分子)) return false;
+            if (!解析比例数字(sDen, out 分母)) return false;
+            return true;
+        }
+
         private void 比例改变()
         {
-            double d;
-            if (!读比例(out d))
+            double n, dn;
+            if (!读比例(out n, out dn))
             {
-                if (txtScale != null && txtScale.Text.Trim().Length > 0)
-                    lblStatus.Text = "比例分母请输入 0.05~1000 之间的数字（默认 1 即 1:1，可输 2、2.5 等）。";
+                if ((txtScaleNum != null && txtScaleNum.Text.Trim().Length > 0)
+                    && (txtScaleDen != null && txtScaleDen.Text.Trim().Length > 0))
+                    lblStatus.Text = "比例分子和分母请输入 0.05~1000 之间的数字（如 1:1、1:2、2:1）。";
                 return;
             }
-            if (Math.Abs(d - d比例分母) < 1e-9) return;
-            d比例分母 = d;
+            if (Math.Abs(n - d比例分子) < 1e-9 && Math.Abs(dn - d比例分母) < 1e-9) return;
+            d比例分子 = n;
+            d比例分母 = dn;
             存设置();
-            安排预览();
+            安排预览(true);
         }
 
         private void 进入鼠标落点()
@@ -2049,9 +2249,10 @@ namespace NoteTool.Core
             }
         }
 
-        private void 安排预览()
+        private void 安排预览(bool b防抖 = false)
         {
             b预览脏 = true;
+            if (b防抖) i延迟计数 = 3;
         }
 
         private void 重新识别()
@@ -2139,11 +2340,14 @@ namespace NoteTool.Core
 
         private void 清真实预览()
         {
-            if (list预览视图 == null || list预览视图.Count == 0) return;
-            Part work = null;
-            try { work = NxHelper.WorkPart; } catch { }
-            QuickViewEngine.删除临时视图(work, list预览视图);
-            list预览视图.Clear();
+            if (list预览视图 != null && list预览视图.Count > 0)
+            {
+                Part work = null;
+                try { work = NxHelper.WorkPart; } catch { }
+                QuickViewEngine.删除临时视图(work, list预览视图);
+                list预览视图.Clear();
+            }
+            b有预览主视图 = false;
         }
 
         private static void 画槽位预览框(QuickViewSlot slot)
@@ -2173,30 +2377,33 @@ namespace NoteTool.Core
                 return;
             }
             d间距 = dGap;
-            double dDenom;
-            if (!读比例(out dDenom))
+            double dNum, dDen;
+            if (!读比例(out dNum, out dDen))
             {
                 清真实预览();
                 清预览显示();
                 b允许生成 = false;
                 btnApply.Enabled = false;
-                lblStatus.Text = "比例分母请输入 0.05~1000 之间的数字（默认 1 即 1:1，可输 2、2.5 等）。";
+                lblStatus.Text = "比例分子和分母请输入 0.05~1000 之间的数字（默认 1:1，可输 1:2、2:1 等）。";
                 return;
             }
-            d比例分母 = dDenom;
+            d比例分子 = dNum;
+            d比例分母 = dDen;
+            string s比例 = QuickViewEngine.格式化比例(dNum, dDen);
+            double d缩小 = QuickViewEngine.比例转缩小倍数(dNum, dDen);
 
             double dW, dH;
-            List<QuickViewSlot> list = QuickViewEngine.计算布局(m测量, e主视图, arr勾选, dGap, dDenom, out dW, out dH);
+            List<QuickViewSlot> list = QuickViewEngine.计算布局(m测量, e主视图, arr勾选, dGap, d缩小, out dW, out dH);
             if (dW > m测量.SheetLength - 20.0 || dH > m测量.SheetHeight - 20.0)
             {
                 清真实预览();
                 清预览显示();
                 b允许生成 = false;
                 btnApply.Enabled = false;
-                lblStatus.Text = "按比例 1:" + dDenom.ToString("0.##") + " 放不下所选视图（占用 "
+                lblStatus.Text = "按比例 " + s比例 + " 放不下所选视图（占用 "
                     + dW.ToString("0.#") + " × " + dH.ToString("0.#") + " mm，图幅可用 "
                     + (m测量.SheetLength - 20.0).ToString("0.#") + " × " + (m测量.SheetHeight - 20.0).ToString("0.#")
-                    + " mm）。请调大比例分母（例如 1:2）或减少勾选视图。";
+                    + " mm）。请调大比例分母或改小比例（例如 1:2）或减少勾选视图。";
                 return;
             }
 
@@ -2222,49 +2429,105 @@ namespace NoteTool.Core
             }
             else
             {
-                清真实预览();
                 清预览显示();
+
+                // 先把整组布局按鼠标落点平移一次，主视图和其余投影框共用同一套坐标
+                if (b使用鼠标位置)
+                {
+                    double dShiftX, dShiftY;
+                    list = QuickViewEngine.按主视图中心移动(list, d主视图X, d主视图Y, m测量.SheetLength, m测量.SheetHeight, 5.0,
+                        out dShiftX, out dShiftY);
+                    d实际主X = dShiftX;
+                    d实际主Y = dShiftY;
+                }
+                QuickViewSlot sMain = null;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i].Slot == 0) { sMain = list[i]; break; }
+                }
+                if (!b使用鼠标位置 && sMain != null)
+                {
+                    d实际主X = sMain.X;
+                    d实际主Y = sMain.Y;
+                }
+
                 bool b已出内容 = false;
+                DraftingView vMainShow = null;
                 if (b内容预览)
                 {
-                    QuickBuildResult r = QuickViewEngine.生成预览(m测量, e主视图, arr勾选, dGap, dDenom,
-                        b使用鼠标位置, d主视图X, d主视图Y);
-                    if (r.Success && r.CreatedViews != null && r.CreatedViews.Count > 0)
+                    // 性能优化：主视图没换面时复用已有临时主视图，只移动/改比例，不删除重建
+                    BaseView vReuse = null;
+                    if (b有预览主视图 && list预览视图 != null && list预览视图.Count == 1 && e预览主视图面 == e主视图)
+                        vReuse = list预览视图[0] as BaseView;
+
+                    if (vReuse != null && sMain != null)
                     {
-                        list预览视图.AddRange(r.CreatedViews);
-                        count = r.CreatedViews.Count;
-                        dUsedW = r.UsedWidth;
-                        dUsedH = r.UsedHeight;
-                        d实际主X = r.MainCenterX;
-                        d实际主Y = r.MainCenterY;
-                        for (int i = 0; i < 6; i++)
+                        double ax = sMain.X, ay = sMain.Y;
+                        if (QuickViewEngine.更新预览主视图(m测量, vReuse, dNum, dDen, sMain.X, sMain.Y, out ax, out ay))
                         {
-                            DraftingView v = r.ViewsByFace == null ? null : r.ViewsByFace[i];
-                            if (v == null) continue;
-                            double left, bottom, right, top;
-                            if (!QuickViewEngine.取视图边框(v, out left, out bottom, out right, out top)) continue;
+                            d实际主X = ax;
+                            d实际主Y = ay;
+                            vMainShow = vReuse;
+                            b已出内容 = true;
+                        }
+                        else
+                        {
+                            清真实预览();
+                        }
+                    }
+
+                    if (!b已出内容)
+                    {
+                        清真实预览();
+                        QuickBuildResult r = QuickViewEngine.生成预览(m测量, e主视图, arr勾选, dGap, dNum, dDen,
+                            b使用鼠标位置, d主视图X, d主视图Y);
+                        if (r.Success && r.CreatedViews != null && r.CreatedViews.Count > 0)
+                        {
+                            list预览视图.AddRange(r.CreatedViews);
+                            b有预览主视图 = true;
+                            e预览主视图面 = e主视图;
+                            vMainShow = r.CreatedViews[0];
+                            d实际主X = r.MainCenterX;
+                            d实际主Y = r.MainCenterY;
+                            dUsedW = r.UsedWidth;
+                            dUsedH = r.UsedHeight;
+                            b已出内容 = true;
+                        }
+                        else
+                        {
+                            s预览错误 = r.Message;
+                        }
+                    }
+
+                    if (b已出内容)
+                    {
+                        // 只有主视图渲染真实图形内容，其余选中的投影视图只画预测橙色框
+                        double left, bottom, right, top;
+                        if (vMainShow != null && QuickViewEngine.取视图边框(vMainShow, out left, out bottom, out right, out top))
+                        {
                             画临时框(left, bottom, right, top, 6);
-                            string label = QuickViewEngine.FaceNames[i]
-                                + (i == (int)e主视图 ? "（主）" : "") + " "
+                            string label = QuickViewEngine.FaceNames[(int)e主视图] + "（主） "
                                 + (right - left).ToString("0.#") + "×" + (top - bottom).ToString("0.#");
                             画临时字(label, left + 1.0, top + 1.0, 6);
                         }
-                        b已出内容 = true;
-                        sMode = "实时预览（主视图真实内容 + 橙色边框）";
-                    }
-                    else
-                    {
-                        s预览错误 = r.Message;
+                        else if (sMain != null)
+                        {
+                            画槽位预览框(sMain);
+                        }
+                        for (int i = 0; i < list.Count; i++)
+                        {
+                            QuickViewSlot s = list[i];
+                            if (!s.Selected || s.Slot == 0) continue;
+                            画槽位预览框(s);
+                        }
+                        sMode = "实时预览（仅主视图渲染内容，其余为橙色框）";
                     }
                 }
+
                 if (!b已出内容)
                 {
                     // 关闭内容预览或临时视图生成失败时，退化为准确的框线预览
-                    if (b使用鼠标位置)
-                    {
-                        list = QuickViewEngine.按主视图中心移动(list, d主视图X, d主视图Y, m测量.SheetLength, m测量.SheetHeight, 5.0,
-                            out d实际主X, out d实际主Y);
-                    }
+                    清真实预览();
                     for (int i = 0; i < list.Count; i++)
                     {
                         if (!list[i].Selected) continue;
@@ -2292,14 +2555,13 @@ namespace NoteTool.Core
             if (btnAutoPos != null) btnAutoPos.Enabled = b使用鼠标位置;
 
             string msg = sMode + "：" + count + " 个视图，主视图 " + QuickViewEngine.FaceNames[(int)e主视图]
-                + "，比例 1:" + dDenom.ToString("0.##")
+                + "，比例 " + s比例
                 + "，间距 " + dGap.ToString("0.##") + " mm" + (dGap <= 0.0001 ? "（贴最近）" : "")
                 + "，占用 " + dUsedW.ToString("0.#") + " × " + dUsedH.ToString("0.#") + " mm，"
                 + (b使用鼠标位置 ? ("主视图中心 (" + d实际主X.ToString("0.#") + ", " + d实际主Y.ToString("0.#") + ") mm") : "已居中") + "。";
             if (s预览错误.Length > 0) msg += " " + s预览错误;
             lblStatus.Text = msg;
         }
-
         private void 清预览显示()
         {
             try { UFSession.GetUFSession().Disp.Refresh(); }
@@ -2319,10 +2581,10 @@ namespace NoteTool.Core
                 lblStatus.Text = "视图间距请输入 0~500 之间的数字（mm）。";
                 return;
             }
-            double dDenom;
-            if (!读比例(out dDenom))
+            double dNum, dDen;
+            if (!读比例(out dNum, out dDen))
             {
-                lblStatus.Text = "比例分母请输入 0.05~1000 之间的数字（默认 1 即 1:1）。";
+                lblStatus.Text = "比例分子和分母请输入 0.05~1000 之间的数字（默认 1:1）。";
                 return;
             }
             if (!b允许生成)
@@ -2340,7 +2602,7 @@ namespace NoteTool.Core
             Refresh();
             Application.DoEvents();
 
-            QuickBuildResult r = QuickViewEngine.生成(m测量, e主视图, arr勾选, dGap, dDenom, b使用鼠标位置, d主视图X, d主视图Y);
+            QuickBuildResult r = QuickViewEngine.生成(m测量, e主视图, arr勾选, dGap, dNum, dDen, b使用鼠标位置, d主视图X, d主视图Y);
             try { Cursor = Cursors.Default; }
             catch { }
 
@@ -2447,13 +2709,16 @@ namespace NoteTool.Core
                         }
                     }
                     else if (key == "gap") double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d间距);
-                    else if (key == "scale") double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d比例分母);
+                    else if (key == "scale") { double d旧; if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d旧)) d比例分母 = d旧; }
+                    else if (key == "scalenum") double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d比例分子);
+                    else if (key == "scaleden") double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d比例分母);
                     else if (key == "contentpreview") b内容预览 = (value != "0");
                     else if (key == "theme") s主题 = value;
                     else if (key == "topmost") b置顶 = (value == "1");
                     else if (key == "part") s指定零件 = value;
                 }
                 if (d间距 < 0.0 || d间距 > 500.0) d间距 = 0.0;
+                if (double.IsNaN(d比例分子) || double.IsInfinity(d比例分子) || d比例分子 < 0.05 || d比例分子 > 1000.0) d比例分子 = 1.0;
                 if (double.IsNaN(d比例分母) || double.IsInfinity(d比例分母) || d比例分母 < 0.05 || d比例分母 > 1000.0) d比例分母 = 1.0;
                 if (s主题 != "auto" && s主题 != "light" && s主题 != "dark") s主题 = "auto";
                 if (!arr勾选[(int)e主视图]) arr勾选[(int)e主视图] = true;
@@ -2461,6 +2726,7 @@ namespace NoteTool.Core
             catch
             {
                 d间距 = 0.0;
+                d比例分子 = 1.0;
                 d比例分母 = 1.0;
             }
         }
@@ -2475,7 +2741,8 @@ namespace NoteTool.Core
                 for (int i = 0; i < 6; i++) s勾 += (arr勾选[i] ? "1" : "0");
                 sb.AppendLine("checked=" + s勾);
                 sb.AppendLine("gap=" + d间距.ToString("0.##", CultureInfo.InvariantCulture));
-                sb.AppendLine("scale=" + d比例分母.ToString("0.####", CultureInfo.InvariantCulture));
+                sb.AppendLine("scalenum=" + d比例分子.ToString("0.####", CultureInfo.InvariantCulture));
+                sb.AppendLine("scaleden=" + d比例分母.ToString("0.####", CultureInfo.InvariantCulture));
                 sb.AppendLine("contentpreview=" + (b内容预览 ? "1" : "0"));
                 sb.AppendLine("theme=" + s主题);
                 sb.AppendLine("topmost=" + (b置顶 ? "1" : "0"));
