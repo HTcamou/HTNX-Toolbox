@@ -1,0 +1,33 @@
+VERSION 120
+
+! HTNX工具箱 —— 菜单脚本（由 build.ps1 自动生成，换目录后重跑一次即可）
+
+EDIT UG_GATEWAY_MAIN_MENUBAR
+
+BEFORE UG_HELP
+CASCADE_BUTTON HTNX_MENU
+LABEL HTNX工具箱
+END_OF_BEFORE
+
+MENU HTNX_MENU
+BUTTON NXNOTE_INSERT
+LABEL 快速注释...
+BITMAP nx_note_24
+ACTIONS C:\NXNoteTool\application\NoteTool.dll
+BUTTON NXTOL_LAUNCH
+LABEL 打开公差快捷...
+BITMAP nx_tol_24
+ACTIONS C:\NXNoteTool\application\TolTool.dll
+BUTTON NXLAYOUT_LAUNCH
+LABEL 打开视图排版...
+BITMAP nx_layout_24
+ACTIONS C:\NXNoteTool\application\LayoutTool.dll
+BUTTON NXQUICK_LAUNCH
+LABEL 快速布置视图...
+BITMAP nx_quick_24
+ACTIONS C:\NXNoteTool\application\QuickViewTool.dll
+BUTTON NXRETAINED_SELECT
+LABEL 选中悬空尺寸...
+BITMAP nx_retained_24
+ACTIONS C:\NXNoteTool\application\RetainedTool.dll
+END_OF_MENU

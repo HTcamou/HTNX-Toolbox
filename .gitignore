@@ -1,0 +1,9 @@
+dist/
+obj/
+installer/_stage/
+tools/innosetup/
+*.user
+*.suo
+*.log
+*.zip
+NX_after_icons.png

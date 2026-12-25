@@ -1,0 +1,27 @@
+TITLE HTNX工具箱
+VERSION 170
+DOCK TOP
+BUTTON NXNOTE_INSERT
+LABEL 注释助手
+BITMAP nx_note_24
+ACTION C:\NXNoteTool\application\NoteTool.dll
+SEPARATOR
+BUTTON NXTOL_LAUNCH
+LABEL 公差快捷
+BITMAP nx_tol_24
+ACTION C:\NXNoteTool\application\TolTool.dll
+SEPARATOR
+BUTTON NXLAYOUT_LAUNCH
+LABEL 视图排版
+BITMAP nx_layout_24
+ACTION C:\NXNoteTool\application\LayoutTool.dll
+SEPARATOR
+BUTTON NXQUICK_LAUNCH
+LABEL 快速视图
+BITMAP nx_quick_24
+ACTION C:\NXNoteTool\application\QuickViewTool.dll
+SEPARATOR
+BUTTON NXRETAINED_SELECT
+LABEL 尺寸检查
+BITMAP nx_retained_24
+ACTION C:\NXNoteTool\application\RetainedTool.dll

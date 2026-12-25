@@ -1,0 +1,87 @@
+﻿; HTNX工具箱安装包脚本
+; 生成：ISCC.exe installer\NXNoteTools.iss
+; 依赖：..\prebuilt_nx2306 下的运行时文件、installer\ChineseSimplified.isl
+
+#define MyAppName "HTNX工具箱"
+#define MyAppVersion "2026.12.25.1"
+#define MyAppPublisher "石家庄东普电子有限公司"
+#define MyAppId "{{1F40C604-9456-4BCD-88BF-6A67599A6FCB}"
+
+[Setup]
+AppId={#MyAppId}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+AppCopyright=Copyright (C) 2026 石家庄东普电子有限公司
+DefaultDirName=C:\NXNoteTool
+DisableDirPage=yes
+UsePreviousAppDir=no
+DefaultGroupName=HTNX工具箱
+DisableProgramGroupPage=yes
+AllowNoIcons=yes
+OutputDir=..\dist
+OutputBaseFilename=HTNX工具箱_安装程序
+SetupIconFile=app-icon.ico
+UninstallDisplayIcon={app}\app-icon.ico
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+CloseApplications=no
+RestartApplications=no
+SetupLogging=yes
+VersionInfoVersion=2026.12.25.1
+VersionInfoDescription=HTNX工具箱安装程序
+VersionInfoProductName=HTNX工具箱
+VersionInfoCompany=石家庄东普电子有限公司
+
+[Languages]
+Name: "chs"; MessagesFile: "ChineseSimplified.isl"
+
+[Messages]
+WelcomeLabel1=欢迎安装 [name]
+WelcomeLabel2=安装程序会安装五个 NX 2306 制图插件：注释助手、公差快捷、视图排版、快速视图、尺寸检查，并注册到 NX 菜单和功能区。%n%n安装前请先关闭 NX。安装目录固定为 C:\NXNoteTool，以保证菜单里的 DLL 路径正确。
+FinishedHeadingLabel=安装完成
+FinishedLabel=安装完成。请重启 NX 查看「HTNX工具箱」菜单、五个插件按钮和功能区选项卡。%n%n如果功能区没有出现，请在功能区或工具条区域右键 → 定制，勾选「HTNX工具箱」。
+
+[Tasks]
+Name: "register"; Description: "注册到 NX 2306（写入 custom_dirs.dat）"; GroupDescription: "NX 集成："; Flags: checkedonce
+Name: "startmenu"; Description: "创建开始菜单快捷方式"; GroupDescription: "其它："; Flags: checkedonce
+
+[InstallDelete]
+; 旧版开始菜单分组名叫「NX 注释助手」，升级时清理掉，避免留下两份入口
+Type: filesandordirs; Name: "{commonprograms}\NX 注释助手"
+
+[Files]
+Source: "..\prebuilt_nx2306\application\*.dll"; DestDir: "{app}\application"; Flags: ignoreversion
+Source: "..\prebuilt_nx2306\application\*.bmp"; DestDir: "{app}\application"; Flags: ignoreversion
+Source: "..\prebuilt_nx2306\application\*.rtb"; DestDir: "{app}\application"; Flags: ignoreversion
+Source: "..\prebuilt_nx2306\startup\*"; DestDir: "{app}\startup"; Flags: ignoreversion
+Source: "..\注释模板.txt"; DestDir: "{app}\application"; DestName: "注释模板.txt"; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\公差预设.txt"; DestDir: "{app}\application"; DestName: "公差预设.txt"; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\README.md"; DestDir: "{app}"; DestName: "README.md"; Flags: ignoreversion
+Source: "安装说明.txt"; DestDir: "{app}"; DestName: "安装说明.txt"; Flags: ignoreversion
+Source: "register-nx.ps1"; DestDir: "{app}\tools"; DestName: "register-nx.ps1"; Flags: ignoreversion
+Source: "app-icon.ico"; DestDir: "{app}"; DestName: "app-icon.ico"; Flags: ignoreversion
+Source: "..\assets\icons\icons-preview.png"; DestDir: "{app}"; DestName: "插件图标预览.png"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\安装说明"; Filename: "{app}\安装说明.txt"; Tasks: startmenu
+Name: "{group}\插件图标预览"; Filename: "{app}\插件图标预览.png"; Tasks: startmenu
+Name: "{group}\卸载 HTNX工具箱"; Filename: "{uninstallexe}"
+
+[Run]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\register-nx.ps1"" -InstallDir ""{app}"""; StatusMsg: "正在注册到 NX 2306..."; Flags: runhidden waituntilterminated; Tasks: register
+
+[UninstallRun]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\register-nx.ps1"" -InstallDir ""{app}"" -Unregister"; Flags: runhidden waituntilterminated; RunOnceId: "UnregisterNXNoteTool"
+
+[Code]
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+end;

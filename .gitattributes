@@ -1,0 +1,14 @@
+* text=auto
+*.cs text eol=crlf
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+*.md text eol=crlf
+*.txt text eol=crlf
+*.men text eol=crlf
+*.tbr text eol=crlf
+*.rtb text eol=crlf
+*.bmp binary
+*.png binary
+*.ico binary
+*.dll binary
+*.exe binary

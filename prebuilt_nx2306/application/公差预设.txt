@@ -1,0 +1,17 @@
+# HTNX工具箱 —— 公差预设
+# 格式：显示名 | 公差类型 | 上偏差 | 下偏差 | 小数位 | 说明（说明可省略）
+# 公差类型可选：UnilateralAbove（单边正）、UnilateralBelow（单边负）、
+#               BilateralOneLine（双向一行）、BilateralTwoLines（双向两行）
+# 偏差单位按图纸单位；小数位 0~8。改完在面板上点“重载”即可。
+#
+0 / +0.003 | UnilateralAbove | 0.003 | 0 | 3 | 单边正公差
+0 / -0.003 | UnilateralBelow | 0 | -0.003 | 3 | 单边负公差
+±0.003 | BilateralOneLine | 0.003 | -0.003 | 3 | 双向对称
++0.003 / -0.001 | BilateralTwoLines | 0.003 | -0.001 | 3 | 双向不对称
+0 / +0.005 | UnilateralAbove | 0.005 | 0 | 3 | 单边正公差
+0 / -0.005 | UnilateralBelow | 0 | -0.005 | 3 | 单边负公差
+±0.005 | BilateralOneLine | 0.005 | -0.005 | 3 | 双向对称
+0 / +0.01 | UnilateralAbove | 0.01 | 0 | 2 | 单边正公差
+0 / -0.01 | UnilateralBelow | 0 | -0.01 | 2 | 单边负公差
+±0.01 | BilateralOneLine | 0.01 | -0.01 | 2 | 双向对称
++0.01 / -0.005 | BilateralTwoLines | 0.01 | -0.005 | 3 | 双向不对称
