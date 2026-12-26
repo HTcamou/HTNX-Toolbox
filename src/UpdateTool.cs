@@ -411,7 +411,7 @@ namespace NoteTool.Core
             lbl最新信息.Text = "最新版本：" + s版本 + "（批次 " + 最新发布.批次 + "）";
             string s时间 = 格式化时间(最新发布.发布时间);
             lbl发布信息.Text = "Release：" + (最新发布.标题 ?? "") + (s时间.Length > 0 ? "    发布时间：" + s时间 : "");
-            string s说明 = (最新发布.说明 ?? "").Trim();
+            string s说明 = 规范化换行(最新发布.说明 ?? "").Trim();
             if (s说明.Length == 0) s说明 = "（该 Release 没有填写更新说明）";
             txt说明.Text = s说明;
             txt说明.SelectionStart = 0;
@@ -435,6 +435,12 @@ namespace NoteTool.Core
                 btn下载.Enabled = false;
                 btn下载.Text = "已是最新";
             }
+        }
+
+        static string 规范化换行(string 文本)
+        {
+            if (string.IsNullOrEmpty(文本)) return "";
+            return 文本.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\r\n");
         }
 
         static string 格式化时间(string 文本)
