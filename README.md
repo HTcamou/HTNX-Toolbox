@@ -1,12 +1,13 @@
 # HTNX工具箱
 
-给 NX 制图加五个小工具：
+给 NX 制图加五个小工具，并带一个检查更新入口：
 
 - **注释助手**：常用制式注释（技术要求、常用说明等）存成模板，选中一条 → 在图纸上点一下 → 注释直接贴上去，不用每次手敲；
 - **公差快捷**：选中尺寸后一键把公差批量改成预设值，不用先手写一条公差再刷格式；
 - **视图排版**：把选中的多个视图按原行列布局整理间距，不改尺寸文字和公差；间距按“视图 + 尺寸/注释最大外框”计算，避免尺寸互相压住；
 - **快速布置视图**：按当前装配体或其中单个零件选主视图和需要的六面视图；左侧主视图单选、右侧六面视图按相对位置勾选分开排布，两侧都保持六视图展开布局，换主视图时勾选位置不变、对应投影面自动换算；比例分子/分母都可调（默认 1:1，支持 1:2、2:1 等）；主视图落点可跟随鼠标，图纸上只实时渲染主视图真实内容预览、其余视图显示橙色框，贴最近排布，一键生成基本视图与投影视图；
 - **尺寸检查**：批量选中当前图纸页上悬空/断链的尺寸，方便集中删除或重新关联。
+- **检查更新**：读取公开仓库 `HTcamou/HTNX-Toolbox` 的批次 Release（标签 `release-YYYY.MM.DD.N`），显示最新版本/批次/更新说明；发现新版本可下载 `HTNXToolbox_Setup.exe` 并按 `SHA256SUMS.txt` 校验 SHA256，下载完成后保存并关闭 NX 会自动启动安装程序同名覆盖（等待期间关闭更新窗可取消）。
 
 - 适用：**NX 12 及以上**（NX Open .NET），已在 NX 2306 上编译；注释、公差、视图排版和尺寸检查已实测，快速视图已实测能识别测试装配体并生成六面视图
 - 形式：编译成 DLL，挂 NX 顶部菜单栏、顶部功能区选项卡（HTNX工具箱）和工具条；注释文字和公差预设都放在外部 txt 里，随时可改
@@ -19,7 +20,8 @@
 - 安装前关闭 NX；模板和公差预设采用“仅不存在时写入”，升级不会覆盖用户改过的内容
 - 安装包脚本：`installer\NXNoteTools.iss`；注册/反注册：`installer\register-nx.ps1`
 - 重新编译安装包：用 Inno Setup 6 的 `ISCC.exe installer\NXNoteTools.iss`，输出到 `dist\`
-- 版本号统一用三段式 `×.×.×`（当前 `1.0.0`）；DLL 文件版本补成四段 `1.0.0.0` 供 Windows 资源使用
+- 版本号统一用三段式 `×.×.×`（当前 `1.1.0`）；DLL 文件版本补成四段 `1.1.0.0` 供 Windows 资源使用
+- 检查更新当前发布批次：`2026.12.27.1`（同步写在 `src\UpdateCore.cs` 的 `当前批次`，仓库为公开的 `HTcamou/HTNX-Toolbox`）
 
 ---
 
@@ -32,16 +34,20 @@
 | `src\LayoutTool.cs` | 视图排版功能源码，和 `NoteTool.cs`、`TolTool.cs` 一起编进 `NoteTool.Core.dll` |
 | `src\RetainedTool.cs` | 尺寸检查功能源码：批量选中悬空/断链尺寸，和上面几项一起编进 `NoteTool.Core.dll` |
 | `src\QuickViewTool.cs` | 快速布置视图功能源码：识别当前装配体、六面视图布局、实时预览、生成视图，和上面几项一起编进 `NoteTool.Core.dll` |
+| `src\UpdateCore.cs` | 检查更新纯逻辑：解析 GitHub 批次 Release JSON、比较批次、提取 SHA256、启动等待 NX 退出的安装守护脚本 |
+| `src\UpdateTool.cs` | 检查更新独立线程非模态窗口：检查更新、下载安装包、SHA256 校验、等待关闭 NX 自动安装 |
+| `src\UpdateTool.Loader.cs` | 检查更新加载器，编译成 `UpdateTool.dll` |
 | `src\NoteTool.Loader.cs` | 外层加载器，编译成 `NoteTool.dll`，负责把核心 DLL 读进内存并开注释面板 |
 | `src\TolTool.Loader.cs` | 公差面板加载器，编译成 `TolTool.dll` |
 | `src\LayoutTool.Loader.cs` | 视图排版加载器，编译成 `LayoutTool.dll` |
 | `src\RetainedTool.Loader.cs` | 尺寸检查加载器，编译成 `RetainedTool.dll` |
 | `src\QuickViewTool.Loader.cs` | 快速视图加载器，编译成 `QuickViewTool.dll` |
-| `startup\TolTool.tbr` | 五个入口共用的一条「HTNX工具箱」工具条（注释 / 公差 / 排版 / 快速视图 / 尺寸检查） |
-| `application\*-16.bmp`、`application\*-24.bmp` | 五个入口的菜单/工具条图标；蓝底白符，取自「文件归档 / 项目图标 / 图标2 / htnx-toolbox」（甲套） |
-| `application\nx_*.ico` | 面板窗口/任务栏图标（注释助手、公差快捷、视图排版、快速视图），取自同一套 16～256 七帧多分辨率 ICO |
+| `startup\TolTool.tbr` | 六个入口共用的一条「HTNX工具箱」工具条（注释 / 公差 / 排版 / 快速视图 / 尺寸检查 / 检查更新） |
+| `application\*-16.bmp`、`application\*-24.bmp` | 六个入口的菜单/工具条图标；蓝底白符，取自「文件归档 / 项目图标 / 图标2 / htnx-toolbox」（甲套；检查更新沿用 HTNX 主图标） |
+| `application\nx_*.ico` | 面板窗口/任务栏图标（注释助手、公差快捷、视图排版、快速视图、检查更新），取自同一套 16～256 七帧多分辨率 ICO |
 | `assets\icons\` | 图标源文件与对应关系预览图（构建时同名覆盖到 `application`） |
-| `tools\make-icons.ps1` | 从项目图标库重新生成五个入口图标和预览图 |
+| `tools\make-icons.ps1` | 从项目图标库重新生成五个插件入口图标、HTNX 主图标和预览图 |
+| `tests\TestUpdateCore.cs` | 检查更新核心逻辑离线自测与实网下载校验测试 |
 | `build.ps1` | 一键编译 + 生成菜单脚本 + 装到指定目录 |
 | `注释模板.txt` | 注释模板，用记事本就能改 |
 | `公差预设.txt` | 公差预设，用记事本就能增删按钮 |
@@ -61,26 +67,28 @@
 C:\NXNoteTool\
 ├─ application\
 │  ├─ NoteTool.dll          ← 注释面板加载器（小）
-│  ├─ NoteTool.Core.dll     ← 功能本体（注释 + 公差 + 视图排版 + 快速视图 + 尺寸检查）
+│  ├─ NoteTool.Core.dll     ← 功能本体（注释 + 公差 + 视图排版 + 快速视图 + 尺寸检查 + 检查更新）
 │  ├─ TolTool.dll           ← 公差面板加载器（小）
 │  ├─ LayoutTool.dll        ← 视图排版加载器（小）
 │  ├─ QuickViewTool.dll     ← 快速视图加载器（小）
 │  ├─ RetainedTool.dll      ← 尺寸检查加载器（小）
+│  ├─ UpdateTool.dll        ← 检查更新加载器（小）
 │  ├─ NoteTool-16/24.bmp    ← 注释助手图标
 │  ├─ TolTool-16/24.bmp     ← 公差快捷图标
 │  ├─ LayoutTool-16/24.bmp  ← 视图排版图标
 │  ├─ QuickViewTool-16/24.bmp ← 快速视图图标
 │  ├─ RetainedTool-16/24.bmp ← 尺寸检查图标
+│  ├─ Htnx-16/24.bmp        ← 检查更新入口图标
 │  ├─ 注释模板.txt
 │  └─ 公差预设.txt
 └─ startup\
    ├─ NoteTool.men
    ├─ NXNoteTools.rtb    ← 顶部功能区选项卡（HTNX工具箱，必须放 startup 才会自动加载）
-   └─ TolTool.tbr        ← 五按钮工具条（HTNX工具箱）
+   └─ TolTool.tbr        ← 六按钮工具条（HTNX工具箱）
 ```
 
-> **六个 DLL 必须放在同一个 `application` 文件夹里。** `NoteTool.dll`、`TolTool.dll`、
-> `LayoutTool.dll`、`QuickViewTool.dll`、`RetainedTool.dll` 只负责找目录，把 `NoteTool.Core.dll` 按字节读进内存再打开各自功能；
+> **七个 DLL 必须放在同一个 `application` 文件夹里。** `NoteTool.dll`、`TolTool.dll`、
+> `LayoutTool.dll`、`QuickViewTool.dll`、`RetainedTool.dll`、`UpdateTool.dll` 只负责找目录，把 `NoteTool.Core.dll` 按字节读进内存再打开各自功能；
 > 以后改功能只换 `NoteTool.Core.dll` 就行，不用动菜单脚本，也不用关 NX（见第七节）。
 
 > DLL **必须放在 `application` 文件夹里**。NX 只把 `application`/`startup` 目录下的 DLL 当"用户出口"加载，
@@ -96,8 +104,8 @@ C:\NXNoteTool\
 
 **第 3 步：启动 NX**
 
-菜单栏「帮助」前面会出现一个 **HTNX工具箱** 顶级菜单，里面有五个入口：**快速注释...**、**打开公差快捷...**、**打开视图排版...**、**快速布置视图...**、**选中悬空尺寸...**。
-另外还生成了多按钮工具条 `TolTool.tbr`（标题「HTNX工具箱」，按钮：注释助手、公差快捷、视图排版、快速视图、尺寸检查）和同名顶部功能区选项卡 `NXNoteTools.rtb`（放在 `startup` 目录，NX 启动后自动注册到顶栏）。NX 重启后一般会在顶栏功能区或工具条区出现；如果没自动显示，右键功能区/工具条区域 → 定制里勾选「HTNX工具箱」即可，或者直接用上面的菜单。菜单项打开后也会显示对应的 16×16 图标。
+菜单栏「帮助」前面会出现一个 **HTNX工具箱** 顶级菜单，里面有六个入口：**快速注释...**、**打开公差快捷...**、**打开视图排版...**、**快速布置视图...**、**选中悬空尺寸...**、**检查更新...**。
+另外还生成了多按钮工具条 `TolTool.tbr`（标题「HTNX工具箱」，按钮：注释助手、公差快捷、视图排版、快速视图、尺寸检查、检查更新）和同名顶部功能区选项卡 `NXNoteTools.rtb`（放在 `startup` 目录，NX 启动后自动注册到顶栏）。NX 重启后一般会在顶栏功能区或工具条区出现；如果没自动显示，右键功能区/工具条区域 → 定制里勾选「HTNX工具箱」即可，或者直接用上面的菜单。菜单项打开后也会显示对应的 16×16 图标。
 
 > 项目目录：`C:\Users\Administrator\Documents\SynologyDrive\图纸资料\文件归档\HTNX工具箱`（与 `HT工具箱`、`文件管理系统` 同级）。程序版本号使用三段式 `×.×.×`。
 
@@ -106,6 +114,25 @@ C:\NXNoteTool\
 
 > 只想先看看效果，可以跳过第 2 步：NX 里点 **文件 → 执行 → NX Open**，
 > 选中 `C:\NXNoteTool\NoteTool.dll`，面板会直接弹出来。
+
+---
+
+## 检查更新与批次发布
+
+- 公开仓库：`HTcamou/HTNX-Toolbox`（检查更新无需登录，直接读取 GitHub Releases API）。
+- 当前程序版本 `1.1.0`；检查更新比较发布批次，当前批次写在 `src\UpdateCore.cs` 的 `UpdateCore.当前批次`（当前 `2026.12.27.1`）。
+- 发布规则：Release 标签固定 `release-YYYY.MM.DD.N`，同日序号递增；正式 Release 标题写三段版本号（如 `HTNX工具箱 1.1.0（发布批次 2026.12.27.1）`），跳过草稿和预发布。
+- Release 资产：`HTNXToolbox_Setup.exe`（安装包副本）、`SHA256SUMS.txt`（必须含安装包 SHA256）、`NoteTool.Core.dll`、`versions.json`。
+- 检查更新窗口在独立 STA 线程非模态打开，不阻塞 NX；下载到 `%LOCALAPPDATA%\HTNX工具箱\更新\<批次>\HTNXToolbox_Setup.exe` 并校验 SHA256。校验通过后若 NX 仍在运行，会启动隐藏守护脚本等待当前 NX 进程退出，再以管理员权限启动安装包 `/SILENT /SUPPRESSMSGBOXES /NORESTART` 同名覆盖；等待期间关闭更新窗会写取消文件放弃自动安装。
+- 自测：`tests\TestUpdateCore.cs` 编译 `src\UpdateCore.cs` + 测试文件运行（`--live <目录>` 可实网检查并下载校验）。
+
+### 每次批次发布流程
+
+1. 修改程序功能后同步升 `src\VersionInfo.cs`（三段程序版本，文件版本写 `×.×.×.0`）、`src\UpdateCore.cs` 的 `当前版本`/`当前批次`、`installer\NXNoteTools.iss` 的 `MyAppVersion`/`VersionInfoVersion`。
+2. 运行 `.\build.ps1` 重编并安装到 `C:\NXNoteTool`；运行 `tools\make-icons.ps1` 刷新图标；把 `C:\NXNoteTool\application`、`startup` 的新文件同步到 `prebuilt_nx2306`（模板文件不覆盖）。
+3. 用 `ISCC.exe installer\NXNoteTools.iss` 重新生成 `dist\HTNX工具箱_安装程序.exe`，必要时同步 `dist\HTNX工具箱.zip`。
+4. 提交并推送 `master`，打标签 `release-<批次号>` 并推送；创建 GitHub Release，上传 `HTNXToolbox_Setup.exe`、`NoteTool.Core.dll`、`SHA256SUMS.txt`、`versions.json`。
+5. 确认仓库保持公开，实网运行检查更新自测；以后客户直接下载 Release 中的 `HTNXToolbox_Setup.exe` 安装。
 
 ---
 

@@ -126,6 +126,11 @@ foreach ($icon in $icons) {
     New-MultiFrameIco $icon.Id (Join-Path $OutDir ("{0}.ico" -f $icon.Base))
 }
 
+# 检查更新入口沿用 HTNX 主图标：菜单/工具条 24 位图 + 窗口多帧 ICO
+Convert-PngToBmp24 (Join-Path $PngRoot '256\htnx.png') (Join-Path $OutDir 'Htnx-16.bmp') 16
+Convert-PngToBmp24 (Join-Path $PngRoot '256\htnx.png') (Join-Path $OutDir 'Htnx-24.bmp') 24
+New-MultiFrameIco 'htnx' (Join-Path $OutDir 'Htnx.ico')
+
 # 安装包和卸载入口共用图标库的七帧 ICO
 if (Test-Path -LiteralPath $AppIco) {
     $installerDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'installer'

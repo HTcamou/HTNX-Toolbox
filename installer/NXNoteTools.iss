@@ -3,7 +3,7 @@
 ; 依赖：..\prebuilt_nx2306 下的运行时文件、installer\ChineseSimplified.isl
 
 #define MyAppName "HTNX工具箱"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "石家庄东普电子有限公司"
 #define MyAppId "{{1F40C604-9456-4BCD-88BF-6A67599A6FCB}"
 
@@ -35,7 +35,7 @@ MinVersion=10.0.17763
 CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.1.0.0
 VersionInfoDescription=HTNX工具箱安装程序
 VersionInfoProductName=HTNX工具箱
 VersionInfoCompany=石家庄东普电子有限公司
@@ -45,9 +45,9 @@ Name: "chs"; MessagesFile: "ChineseSimplified.isl"
 
 [Messages]
 WelcomeLabel1=欢迎安装 [name]
-WelcomeLabel2=安装程序会安装五个 NX 2306 制图插件：注释助手、公差快捷、视图排版、快速视图、尺寸检查，并注册到 NX 顶部菜单和功能区顶栏的「HTNX工具箱」选项卡。%n%n安装前请先关闭 NX。安装目录固定为 C:\NXNoteTool，以保证菜单里的 DLL 路径正确。
+WelcomeLabel2=安装程序会安装五个 NX 2306 制图插件：注释助手、公差快捷、视图排版、快速视图、尺寸检查，并附带「检查更新」入口；同时注册到 NX 顶部菜单和功能区顶栏的「HTNX工具箱」选项卡。%n%n安装前请先关闭 NX。安装目录固定为 C:\NXNoteTool，以保证菜单里的 DLL 路径正确。
 FinishedHeadingLabel=安装完成
-FinishedLabel=安装完成。请重启 NX 查看「HTNX工具箱」菜单、五个插件按钮和功能区选项卡。%n%n如果功能区没有出现，请在功能区或工具条区域右键 → 定制，勾选「HTNX工具箱」。
+FinishedLabel=安装完成。请重启 NX 查看「HTNX工具箱」菜单、五个插件按钮、检查更新入口和功能区选项卡。%n%n如果功能区没有出现，请在功能区或工具条区域右键 → 定制，勾选「HTNX工具箱」。
 
 [Tasks]
 Name: "register"; Description: "注册到 NX 2306（写入 custom_dirs.dat）"; GroupDescription: "NX 集成："; Flags: checkedonce

@@ -1,4 +1,4 @@
-<#
+﻿<#
     编译并安装“HTNX工具箱”（Siemens NX 2306 制图插件集）。
 
     用法（在 PowerShell 里执行）：
@@ -86,6 +86,7 @@ Write-Host "编译器：$csc"
 #   LayoutTool.dll      视图排版加载器
 #   RetainedTool.dll    尺寸检查加载器（批量选中悬空尺寸）
 #   QuickViewTool.dll   快速视图加载器（六面视图快速布置）
+#   UpdateTool.dll      检查更新加载器（独立线程检查 GitHub 批次 Release 并下载校验）
 Write-Step "编译 NoteTool.Core.dll + NoteTool.dll"
 
 $coreSource = Join-Path $scriptDir 'src\NoteTool.cs'
@@ -93,12 +94,15 @@ $tolSource = Join-Path $scriptDir 'src\TolTool.cs'
 $layoutSource = Join-Path $scriptDir 'src\LayoutTool.cs'
 $retainedSource = Join-Path $scriptDir 'src\RetainedTool.cs'
 $quickSource = Join-Path $scriptDir 'src\QuickViewTool.cs'
+$updateCoreSource = Join-Path $scriptDir 'src\UpdateCore.cs'
+$updateSource = Join-Path $scriptDir 'src\UpdateTool.cs'
 $versionSource = Join-Path $scriptDir 'src\VersionInfo.cs'
 $loaderSource = Join-Path $scriptDir 'src\NoteTool.Loader.cs'
 $tolLoaderSource = Join-Path $scriptDir 'src\TolTool.Loader.cs'
 $layoutLoaderSource = Join-Path $scriptDir 'src\LayoutTool.Loader.cs'
 $retainedLoaderSource = Join-Path $scriptDir 'src\RetainedTool.Loader.cs'
 $quickLoaderSource = Join-Path $scriptDir 'src\QuickViewTool.Loader.cs'
+$updateLoaderSource = Join-Path $scriptDir 'src\UpdateTool.Loader.cs'
 if (-not (Test-Path -LiteralPath $coreSource)) {
     throw "找不到核心源码：$coreSource"
 }
@@ -114,6 +118,12 @@ if (-not (Test-Path -LiteralPath $retainedSource)) {
 if (-not (Test-Path -LiteralPath $quickSource)) {
     throw "找不到快速视图源码：$quickSource"
 }
+if (-not (Test-Path -LiteralPath $updateCoreSource)) {
+    throw "找不到检查更新核心源码：$updateCoreSource"
+}
+if (-not (Test-Path -LiteralPath $updateSource)) {
+    throw "找不到检查更新源码：$updateSource"
+}
 if (-not (Test-Path -LiteralPath $loaderSource)) {
     throw "找不到加载器源码：$loaderSource"
 }
@@ -128,6 +138,9 @@ if (-not (Test-Path -LiteralPath $retainedLoaderSource)) {
 }
 if (-not (Test-Path -LiteralPath $quickLoaderSource)) {
     throw "找不到快速视图加载器源码：$quickLoaderSource"
+}
+if (-not (Test-Path -LiteralPath $updateLoaderSource)) {
+    throw "找不到检查更新加载器源码：$updateLoaderSource"
 }
 
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
@@ -145,6 +158,7 @@ $tolDll = Join-Path $appDir 'TolTool.dll'
 $layoutDll = Join-Path $appDir 'LayoutTool.dll'
 $retainedDll = Join-Path $appDir 'RetainedTool.dll'
 $quickDll = Join-Path $appDir 'QuickViewTool.dll'
+$updateDll = Join-Path $appDir 'UpdateTool.dll'
 
 $commonRefs = @(
     '/r:System.Windows.Forms.dll',
@@ -159,7 +173,7 @@ $nxRefs = @(
 )
 
 $coreArgs = @('/nologo','/target:library','/platform:x64','/codepage:65001',"/out:$coreDll") +
-            $nxRefs + $commonRefs + @($versionSource, $coreSource, $tolSource, $layoutSource, $retainedSource, $quickSource)
+            $nxRefs + $commonRefs + @($versionSource, $coreSource, $tolSource, $layoutSource, $retainedSource, $quickSource, $updateCoreSource, $updateSource)
 
 & $csc $coreArgs
 if ($LASTEXITCODE -ne 0) {
@@ -276,6 +290,28 @@ else {
     }
 }
 
+# 检查更新的加载器；第一次必须生成，之后 CoreOnly 可跳过
+$updateLoaderArgs = @('/nologo','/target:library','/platform:x64','/codepage:65001',"/out:$updateDll") +
+                    $nxRefs + $commonRefs + @($updateLoaderSource)
+
+if ($CoreOnly -and (Test-Path -LiteralPath $updateDll)) {
+    Write-Host "只编核心：跳过加载器 UpdateTool.dll" -ForegroundColor Yellow
+}
+else {
+    & $csc $updateLoaderArgs
+    if ($LASTEXITCODE -ne 0) {
+        if (Test-Path -LiteralPath $updateDll) {
+            Write-Host "UpdateTool.dll 被 NX 占用，保留旧文件（改 UpdateTool.Loader.cs 时需要关 NX 重编）" -ForegroundColor Yellow
+        }
+        else {
+            throw "编译检查更新加载器失败，csc 返回 $LASTEXITCODE"
+        }
+    }
+    else {
+        Write-Host "已生成：$updateDll" -ForegroundColor Green
+    }
+}
+
 # ---------------------------------------------------------------- 4. 模板文件
 Write-Step "准备注释模板"
 
@@ -315,6 +351,8 @@ $iconMap = [ordered]@{
     'nx_retained_24' = 'RetainedTool-24.bmp'
     'nx_quick_16'    = 'QuickViewTool-16.bmp'
     'nx_quick_24'    = 'QuickViewTool-24.bmp'
+    'nx_htnx_16'     = 'Htnx-16.bmp'
+    'nx_htnx_24'     = 'Htnx-24.bmp'
 }
 foreach ($targetName in $iconMap.Keys) {
     $iconSource = Join-Path $iconSourceDir $iconMap[$targetName]
@@ -333,6 +371,7 @@ $iconIcoMap = [ordered]@{
     'nx_layout'   = 'LayoutTool.ico'
     'nx_retained' = 'RetainedTool.ico'
     'nx_quick'    = 'QuickViewTool.ico'
+    'nx_htnx'     = 'Htnx.ico'
 }
 foreach ($targetName in $iconIcoMap.Keys) {
     $iconSource = Join-Path $iconSourceDir $iconIcoMap[$targetName]
@@ -379,6 +418,10 @@ BUTTON NXRETAINED_SELECT
 LABEL 选中悬空尺寸...
 BITMAP nx_retained_24
 ACTIONS $retainedDll
+BUTTON NXUPDATE_CHECK
+LABEL 检查更新...
+BITMAP nx_htnx_24
+ACTIONS $updateDll
 END_OF_MENU
 "@
 
@@ -386,7 +429,7 @@ $menPath = Join-Path $startupDir 'NoteTool.men'
 [System.IO.File]::WriteAllText($menPath, $menText, [System.Text.Encoding]::GetEncoding(936))
 Write-Host "已生成：$menPath" -ForegroundColor Green
 
-# 工具条：五个入口放在同一条“HTNX工具箱”里，图标与菜单共用同一套资源。
+# 工具条：六个入口放在同一条“HTNX工具箱”里，图标与菜单共用同一套资源。
 # 文件名仍保留 TolTool.tbr，避免旧安装目录里残留两个同名工具条。
 $tbrText = @"
 TITLE HTNX工具箱
@@ -416,6 +459,11 @@ BUTTON NXRETAINED_SELECT
 LABEL 尺寸检查
 BITMAP nx_retained_24
 ACTION $retainedDll
+SEPARATOR
+BUTTON NXUPDATE_CHECK
+LABEL 检查更新
+BITMAP nx_htnx_24
+ACTION $updateDll
 "@
 
 $tbrPath = Join-Path $startupDir 'TolTool.tbr'
@@ -446,6 +494,9 @@ BUTTON NXQUICK_LAUNCH
 RIBBON_STYLE MEDIUM_IMAGE_AND_TEXT
 
 BUTTON NXRETAINED_SELECT
+RIBBON_STYLE MEDIUM_IMAGE_AND_TEXT
+
+BUTTON NXUPDATE_CHECK
 RIBBON_STYLE MEDIUM_IMAGE_AND_TEXT
 
 END_GROUP

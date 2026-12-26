@@ -4,5 +4,5 @@ using System.Reflection;
 [assembly: AssemblyTitle("HTNX工具箱")]
 [assembly: AssemblyProduct("HTNX工具箱")]
 [assembly: AssemblyCompany("石家庄东普电子有限公司")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]

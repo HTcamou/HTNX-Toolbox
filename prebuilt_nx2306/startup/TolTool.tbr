@@ -25,3 +25,8 @@ BUTTON NXRETAINED_SELECT
 LABEL 尺寸检查
 BITMAP nx_retained_24
 ACTION C:\NXNoteTool\application\RetainedTool.dll
+SEPARATOR
+BUTTON NXUPDATE_CHECK
+LABEL 检查更新
+BITMAP nx_htnx_24
+ACTION C:\NXNoteTool\application\UpdateTool.dll
