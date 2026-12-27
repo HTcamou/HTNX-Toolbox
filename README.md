@@ -20,8 +20,8 @@
 - 安装前关闭 NX；模板和公差预设采用“仅不存在时写入”，升级不会覆盖用户改过的内容
 - 安装包脚本：`installer\NXNoteTools.iss`；注册/反注册：`installer\register-nx.ps1`
 - 重新编译安装包：用 Inno Setup 6 的 `ISCC.exe installer\NXNoteTools.iss`，输出到 `dist\`
-- 版本号统一用三段式 `×.×.×`（当前 `1.1.1`）；DLL 文件版本补成四段 `1.1.1.0` 供 Windows 资源使用
-- 检查更新当前发布批次：`2026.12.27.3`（同步写在 `src\UpdateCore.cs` 的 `当前批次`，仓库为公开的 `HTcamou/HTNX-Toolbox`）
+- 版本号统一用三段式 `×.×.×`（当前 `1.1.2`）；DLL 文件版本补成四段 `1.1.2.0` 供 Windows 资源使用
+- 检查更新当前发布批次：`2026.12.27.4`（同步写在 `src\UpdateCore.cs` 的 `当前批次`，仓库为公开的 `HTcamou/HTNX-Toolbox`）
 
 ---
 
@@ -43,7 +43,7 @@
 | `src\RetainedTool.Loader.cs` | 尺寸检查加载器，编译成 `RetainedTool.dll` |
 | `src\QuickViewTool.Loader.cs` | 快速视图加载器，编译成 `QuickViewTool.dll` |
 | `startup\TolTool.tbr` | 六个入口共用的一条「HTNX工具箱」工具条（注释 / 公差 / 排版 / 快速视图 / 尺寸检查 / 检查更新） |
-| `application\*-16.bmp`、`application\*-24.bmp` | 六个入口的菜单/工具条图标；蓝底白符，取自「文件归档 / 项目图标 / 图标2 / htnx-toolbox」（甲套；检查更新使用循环双箭头图标） |
+| `application\nx_*.{sc,lc,2s,2l,8s}.bmp` | 六个入口的 NX 多尺寸透明位图（16/24/32/48/128，32 位 BMP 带 AlphaMask）；蓝底白符，取自「文件归档 / 项目图标 / 图标2 / htnx-toolbox」（甲套；检查更新使用循环双箭头图标） |
 | `application\nx_*.ico` | 面板窗口/任务栏图标（注释助手、公差快捷、视图排版、快速视图、检查更新），取自同一套 16～256 七帧多分辨率 ICO |
 | `assets\icons\` | 图标源文件与对应关系预览图（构建时同名覆盖到 `application`） |
 | `tools\make-icons.ps1` | 从项目图标库重新生成六个插件入口图标和预览图 |
@@ -73,12 +73,12 @@ C:\NXNoteTool\
 │  ├─ QuickViewTool.dll     ← 快速视图加载器（小）
 │  ├─ RetainedTool.dll      ← 尺寸检查加载器（小）
 │  ├─ UpdateTool.dll        ← 检查更新加载器（小）
-│  ├─ NoteTool-16/24.bmp    ← 注释助手图标
-│  ├─ TolTool-16/24.bmp     ← 公差快捷图标
-│  ├─ LayoutTool-16/24.bmp  ← 视图排版图标
-│  ├─ QuickViewTool-16/24.bmp ← 快速视图图标
-│  ├─ RetainedTool-16/24.bmp ← 尺寸检查图标
-│  ├─ UpdateTool-16/24.bmp  ← 检查更新图标
+│  ├─ nx_note.{sc,lc,2s,2l,8s}.bmp    ← 注释助手图标（16/24/32/48/128）
+│  ├─ nx_tol.{sc,lc,2s,2l,8s}.bmp     ← 公差快捷图标
+│  ├─ nx_layout.{sc,lc,2s,2l,8s}.bmp  ← 视图排版图标
+│  ├─ nx_quick.{sc,lc,2s,2l,8s}.bmp   ← 快速视图图标
+│  ├─ nx_retained.{sc,lc,2s,2l,8s}.bmp ← 尺寸检查图标
+│  ├─ nx_update.{sc,lc,2s,2l,8s}.bmp  ← 检查更新图标
 │  ├─ 注释模板.txt
 │  └─ 公差预设.txt
 └─ startup\
@@ -120,8 +120,8 @@ C:\NXNoteTool\
 ## 检查更新与批次发布
 
 - 公开仓库：`HTcamou/HTNX-Toolbox`（检查更新无需登录，直接读取 GitHub Releases API）。
-- 当前程序版本 `1.1.1`；检查更新比较发布批次，当前批次写在 `src\UpdateCore.cs` 的 `UpdateCore.当前批次`（当前 `2026.12.27.3`）。
-- 发布规则：Release 标签固定 `release-YYYY.MM.DD.N`，同日序号递增；正式 Release 标题写三段版本号（如 `HTNX工具箱 1.1.1（发布批次 2026.12.27.3）`），跳过草稿和预发布。
+- 当前程序版本 `1.1.2`；检查更新比较发布批次，当前批次写在 `src\UpdateCore.cs` 的 `UpdateCore.当前批次`（当前 `2026.12.27.4`）。
+- 发布规则：Release 标签固定 `release-YYYY.MM.DD.N`，同日序号递增；正式 Release 标题写三段版本号（如 `HTNX工具箱 1.1.2（发布批次 2026.12.27.4）`），跳过草稿和预发布。
 - Release 资产：`HTNXToolbox_Setup.exe`（安装包副本）、`SHA256SUMS.txt`（必须含安装包 SHA256）、`NoteTool.Core.dll`、`versions.json`。
 - 检查更新窗口在独立 STA 线程非模态打开，不阻塞 NX；下载到 `%LOCALAPPDATA%\HTNX工具箱\更新\<批次>\HTNXToolbox_Setup.exe` 并校验 SHA256。校验通过后若 NX 仍在运行，会启动隐藏守护脚本等待当前 NX 进程退出，再以管理员权限启动安装包 `/SILENT /SUPPRESSMSGBOXES /NORESTART` 同名覆盖；等待期间关闭更新窗会写取消文件放弃自动安装。
 - 自测：`tests\TestUpdateCore.cs` 编译 `src\UpdateCore.cs` + 测试文件运行（`--live <目录>` 可实网检查并下载校验）。

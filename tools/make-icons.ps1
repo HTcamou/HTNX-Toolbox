@@ -50,20 +50,75 @@ if (-not (Test-Path -LiteralPath $htnxPath)) {
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-# NX 菜单/工具条读 24 位 BMP；把图标库透明圆角铺到同色蓝底上，
-# 避免老式菜单位图出现白角（图标库 PNG 原件保持不动）。
-function Convert-PngToBmp24([string]$srcPath, [string]$dstPath, [int]$size) {
+# NX 菜单/工具条读取应用目录里的位图；透明圆角必须保留 alpha，
+# 之前铺成不透明蓝底会出现方块角。这里输出 32 位带 alpha 的 BMP，
+# 配合 build.ps1 的 NX 多尺寸命名（sc/lc/2s/2l/8s）保证各位置按原尺寸显示不缩放。
+# 注意：GDI+ 自带 BMP 编码器只写 40 字节 BITMAPINFOHEADER，alpha 会被当成保留位丢掉；
+# 这里手写 BITMAPV4HEADER + BI_BITFIELDS + AlphaMask，GDI+/NX 才会按 32 位透明位图读取。
+function Save-BmpV4Argb([System.Drawing.Bitmap]$bmp, [string]$dstPath) {
+    $w = $bmp.Width
+    $h = $bmp.Height
+    $rect = New-Object System.Drawing.Rectangle(0, 0, $w, $h)
+    $data = $bmp.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+        $stride = $w * 4
+        $pixels = New-Object byte[] ($stride * $h)
+        for ($y = 0; $y -lt $h; $y++) {
+            $rowPtr = [IntPtr]::Add($data.Scan0, $y * $data.Stride)
+            [System.Runtime.InteropServices.Marshal]::Copy($rowPtr, $pixels, $y * $stride, $stride)
+        }
+    }
+    finally {
+        $bmp.UnlockBits($data)
+    }
+
+    $fs = [System.IO.File]::Create($dstPath)
+    $bw = New-Object System.IO.BinaryWriter($fs)
+    try {
+        $bw.Write([byte]0x42); $bw.Write([byte]0x4D)          # BM
+        $bw.Write([uint32](122 + $pixels.Length))             # 文件大小
+        $bw.Write([uint16]0); $bw.Write([uint16]0)
+        $bw.Write([uint32]122)                                # 像素数据偏移 14+108
+
+        $bw.Write([uint32]108)                                # BITMAPV4HEADER 大小
+        $bw.Write([int32]$w); $bw.Write([int32]$h)             # 正高度 = 自下而上
+        $bw.Write([uint16]1); $bw.Write([uint16]32)            # 1 平面，32 位
+        $bw.Write([uint32]3)                                  # BI_BITFIELDS
+        $bw.Write([uint32]$pixels.Length)
+        $bw.Write([int32]2835); $bw.Write([int32]2835)         # 72 DPI
+        $bw.Write([uint32]0); $bw.Write([uint32]0)
+        $bw.Write([uint32]0x00FF0000)                          # RedMask
+        $bw.Write([uint32]0x0000FF00)                          # GreenMask
+        $bw.Write([uint32]0x000000FF)                          # BlueMask
+        $bw.Write([uint32]4278190080)                          # AlphaMask 0xFF000000
+        $bw.Write([uint32]0x206E6957)                          # ColorSpace = 'Win '
+        $bw.Write((New-Object byte[] 36))                      # Endpoints
+        $bw.Write((New-Object byte[] 12))                      # Gamma RGB
+
+        for ($y = $h - 1; $y -ge 0; $y--) {
+            $bw.Write($pixels, $y * $stride, $stride)
+        }
+        $bw.Flush()
+    }
+    finally {
+        $bw.Dispose()
+        $fs.Dispose()
+    }
+}
+
+function Convert-PngToBmp32([string]$srcPath, [string]$dstPath, [int]$size) {
     $src = [System.Drawing.Bitmap]::FromFile($srcPath)
-    $bmp = New-Object System.Drawing.Bitmap($size, $size, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $bmp = New-Object System.Drawing.Bitmap($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     try {
+        $g.Clear([System.Drawing.Color]::Transparent)
         $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
         $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
         $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
-        $g.Clear([System.Drawing.Color]::FromArgb(255, 56, 130, 226))
         $g.DrawImage($src, 0, 0, $size, $size)
-        $bmp.Save($dstPath, [System.Drawing.Imaging.ImageFormat]::Bmp)
+        Save-BmpV4Argb $bmp $dstPath
     }
     finally {
         $g.Dispose()
@@ -72,15 +127,15 @@ function Convert-PngToBmp24([string]$srcPath, [string]$dstPath, [int]$size) {
     }
 }
 
-# 用 256px 高分辨率源图缩到 16/24，比直接拿 16/24 小图再转格式更干净。
+# 用 256px 高分辨率源图按 NX 需要的各档尺寸缩放（菜单 16、工具条 24、功能区 32/48/128）。
 foreach ($icon in $icons) {
     $master = Join-Path $PngRoot ("256\{0}.png" -f $icon.Id)
-    foreach ($size in 16, 24) {
+    foreach ($size in 16, 24, 32, 48, 128) {
         $dst = Join-Path $OutDir ("{0}-{1}.bmp" -f $icon.Base, $size)
-        Convert-PngToBmp24 $master $dst $size
+        Convert-PngToBmp32 $master $dst $size
     }
 }
-Convert-PngToBmp24 (Join-Path $PngRoot '256\tol.png') (Join-Path $OutDir 'TolTool.bmp') 24
+Convert-PngToBmp32 (Join-Path $PngRoot '256\tol.png') (Join-Path $OutDir 'TolTool.bmp') 24
 
 # 面板窗口/任务栏用多帧 ICO：16/24/32/48/64/128/256 七档，系统按 DPI 自动取清晰的那一帧。
 function New-MultiFrameIco([string]$id, [string]$dstPath) {
@@ -152,7 +207,7 @@ try {
     $titleBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(29, 41, 57))
     $subBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(100, 116, 139))
     $pg.DrawString('HTNX工具箱 图标（甲 · 蓝底白符）', $titleFont, $titleBrush, 24, 18)
-    $pg.DrawString('取自图标2 / htnx-toolbox：菜单与工具条 24，面板窗口多帧 ICO 16～256，安装包 app-icon.ico', $subFont, $subBrush, 24, 40)
+    $pg.DrawString('取自图标2 / htnx-toolbox：NX 多尺寸位图（16/24/32/48/128，32 位透明 BMP），面板窗口多帧 ICO 16～256，安装包 app-icon.ico', $subFont, $subBrush, 24, 40)
 
     $items = @(
         @{ Path = $htnxPath; Title = 'HTNX工具箱'; Sub = '主图标 / 安装包' },

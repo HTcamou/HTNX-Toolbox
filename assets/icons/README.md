@@ -15,7 +15,7 @@
 
 生成内容：
 
-- `*-16.bmp` / `*-24.bmp`：NX 菜单和工具条用的 24 位 BMP（从 256 px 高清源图缩小，`build.ps1` 复制为 `nx_*_16/24.bmp`）
+- `*-16.bmp` / `*-24.bmp` / `*-32.bmp` / `*-48.bmp` / `*-128.bmp`：32 位带 alpha 的 BMP（BITMAPV4HEADER + AlphaMask，圆角透明），从 256 px 高清源图按各尺寸缩小；`build.ps1` 复制为 `nx_*.sc/lc/2s/2l/8s.bmp`，菜单/工具条 BITMAP 写基础名由 NX 自动匹配尺寸
 - `*.ico`：面板窗口/任务栏图标，含 16/24/32/48/64/128/256 七帧，系统按 DPI 自动选帧（`build.ps1` 复制为 `nx_*.ico`）
 - `icons-preview.png`：安装包与开始菜单的图标对应关系预览
 - `..\installer\app-icon.ico`：安装包/卸载入口图标，从图标库 `app-icon.ico` 同步

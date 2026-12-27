@@ -340,26 +340,39 @@ elseif (Test-Path -LiteralPath $tolTplTarget) {
 # NX 会自动识别 application 目录里的自定义位图，菜单/工具条只写位图名，
 # 不写绝对路径——.men 对带盘符的 BITMAP 兼容性不稳定，容易导致菜单整段加载失败。
 $iconSourceDir = Join-Path $scriptDir 'assets\icons'
-$iconMap = [ordered]@{
-    'nx_note_16'     = 'NoteTool-16.bmp'
-    'nx_note_24'     = 'NoteTool-24.bmp'
-    'nx_tol_16'      = 'TolTool-16.bmp'
-    'nx_tol_24'      = 'TolTool-24.bmp'
-    'nx_layout_16'   = 'LayoutTool-16.bmp'
-    'nx_layout_24'   = 'LayoutTool-24.bmp'
-    'nx_retained_16' = 'RetainedTool-16.bmp'
-    'nx_retained_24' = 'RetainedTool-24.bmp'
-    'nx_quick_16'    = 'QuickViewTool-16.bmp'
-    'nx_quick_24'    = 'QuickViewTool-24.bmp'
-    'nx_update_16'   = 'UpdateTool-16.bmp'
-    'nx_update_24'   = 'UpdateTool-24.bmp'
+$iconFamilies = [ordered]@{
+    'nx_note'     = 'NoteTool'
+    'nx_tol'      = 'TolTool'
+    'nx_layout'   = 'LayoutTool'
+    'nx_retained' = 'RetainedTool'
+    'nx_quick'    = 'QuickViewTool'
+    'nx_update'   = 'UpdateTool'
 }
-foreach ($targetName in $iconMap.Keys) {
-    $iconSource = Join-Path $iconSourceDir $iconMap[$targetName]
-    if (-not (Test-Path -LiteralPath $iconSource)) {
-        throw "缺少图标文件：$iconSource（先运行 tools\make-icons.ps1）"
+# NX 按尺寸后缀自动选位图：.sc=16、.lc=24、.2s=32、.2l=48、.8s=128（菜单/工具条写基础名即可）。
+$iconSizes = [ordered]@{
+    'sc' = 16
+    'lc' = 24
+    '2s' = 32
+    '2l' = 48
+    '8s' = 128
+}
+foreach ($baseName in $iconFamilies.Keys) {
+    $base = $iconFamilies[$baseName]
+    foreach ($suffix in $iconSizes.Keys) {
+        $size = $iconSizes[$suffix]
+        $iconSource = Join-Path $iconSourceDir ("{0}-{1}.bmp" -f $base, $size)
+        if (-not (Test-Path -LiteralPath $iconSource)) {
+            throw "缺少图标文件：$iconSource（先运行 tools\make-icons.ps1）"
+        }
+        Copy-Item -LiteralPath $iconSource -Destination (Join-Path $appDir ("{0}.{1}.bmp" -f $baseName, $suffix)) -Force
     }
-    Copy-Item -LiteralPath $iconSource -Destination (Join-Path $appDir ($targetName + '.bmp')) -Force
+}
+# 清理旧版单尺寸位图（nx_*_16.bmp / nx_*_24.bmp），避免旧小图残留被误用。
+foreach ($baseName in $iconFamilies.Keys) {
+    foreach ($oldName in @(("{0}_16.bmp" -f $baseName), ("{0}_24.bmp" -f $baseName), ("{0}_32.bmp" -f $baseName))) {
+        $oldPath = Join-Path $appDir $oldName
+        if (Test-Path -LiteralPath $oldPath) { Remove-Item -LiteralPath $oldPath -Force }
+    }
 }
 # 保留旧文件名，避免旧工具条或手工配置找不到 TolTool.bmp
 Copy-Item -LiteralPath (Join-Path $iconSourceDir 'TolTool.bmp') -Destination (Join-Path $appDir 'TolTool.bmp') -Force
@@ -400,27 +413,27 @@ END_OF_BEFORE
 MENU HTNX_MENU
 BUTTON NXNOTE_INSERT
 LABEL 快速注释...
-BITMAP nx_note_24
+BITMAP nx_note
 ACTIONS $dll
 BUTTON NXTOL_LAUNCH
 LABEL 打开公差快捷...
-BITMAP nx_tol_24
+BITMAP nx_tol
 ACTIONS $tolDll
 BUTTON NXLAYOUT_LAUNCH
 LABEL 打开视图排版...
-BITMAP nx_layout_24
+BITMAP nx_layout
 ACTIONS $layoutDll
 BUTTON NXQUICK_LAUNCH
 LABEL 快速布置视图...
-BITMAP nx_quick_24
+BITMAP nx_quick
 ACTIONS $quickDll
 BUTTON NXRETAINED_SELECT
 LABEL 选中悬空尺寸...
-BITMAP nx_retained_24
+BITMAP nx_retained
 ACTIONS $retainedDll
 BUTTON NXUPDATE_CHECK
 LABEL 检查更新...
-BITMAP nx_update_24
+BITMAP nx_update
 ACTIONS $updateDll
 END_OF_MENU
 "@
@@ -437,32 +450,32 @@ VERSION 170
 DOCK TOP
 BUTTON NXNOTE_INSERT
 LABEL 注释助手
-BITMAP nx_note_24
+BITMAP nx_note
 ACTION $dll
 SEPARATOR
 BUTTON NXTOL_LAUNCH
 LABEL 公差快捷
-BITMAP nx_tol_24
+BITMAP nx_tol
 ACTION $tolDll
 SEPARATOR
 BUTTON NXLAYOUT_LAUNCH
 LABEL 视图排版
-BITMAP nx_layout_24
+BITMAP nx_layout
 ACTION $layoutDll
 SEPARATOR
 BUTTON NXQUICK_LAUNCH
 LABEL 快速视图
-BITMAP nx_quick_24
+BITMAP nx_quick
 ACTION $quickDll
 SEPARATOR
 BUTTON NXRETAINED_SELECT
 LABEL 尺寸检查
-BITMAP nx_retained_24
+BITMAP nx_retained
 ACTION $retainedDll
 SEPARATOR
 BUTTON NXUPDATE_CHECK
 LABEL 检查更新
-BITMAP nx_update_24
+BITMAP nx_update
 ACTION $updateDll
 "@
 
@@ -473,7 +486,7 @@ Write-Host "已生成：$tbrPath" -ForegroundColor Green
 # NX 2306 默认是 Ribbon 界面，只有 .tbr 不会自动出现；
 # 新的功能区选项卡 .rtb 必须放在 startup 目录，NX 启动时才会自动加载到顶部功能区。
 # 旧版误放在 application 目录不会被 NX 自动识别，这里顺手清理掉。
-# 按钮定义复用 .men 里的 ID，图标仍从 application 的 nx_*_24.bmp 取。
+# 按钮定义复用 .men 里的 ID，图标仍从 application 的 nx_*.sc/lc/2s/2l/8s.bmp 多尺寸位图取。
 $rtbText = @"
 TITLE HTNX工具箱
 VERSION 170
