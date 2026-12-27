@@ -3,7 +3,7 @@
 ; 依赖：..\prebuilt_nx2306 下的运行时文件、installer\ChineseSimplified.isl
 
 #define MyAppName "HTNX工具箱"
-#define MyAppVersion "1.1.2"
+#define MyAppVersion "1.1.3"
 #define MyAppPublisher "石家庄东普电子有限公司"
 #define MyAppId "{{1F40C604-9456-4BCD-88BF-6A67599A6FCB}"
 
@@ -35,7 +35,7 @@ MinVersion=10.0.17763
 CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
-VersionInfoVersion=1.1.2.0
+VersionInfoVersion=1.1.3.0
 VersionInfoDescription=HTNX工具箱安装程序
 VersionInfoProductName=HTNX工具箱
 VersionInfoCompany=石家庄东普电子有限公司

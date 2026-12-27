@@ -20,8 +20,8 @@
 - 安装前关闭 NX；模板和公差预设采用“仅不存在时写入”，升级不会覆盖用户改过的内容
 - 安装包脚本：`installer\NXNoteTools.iss`；注册/反注册：`installer\register-nx.ps1`
 - 重新编译安装包：用 Inno Setup 6 的 `ISCC.exe installer\NXNoteTools.iss`，输出到 `dist\`
-- 版本号统一用三段式 `×.×.×`（当前 `1.1.2`）；DLL 文件版本补成四段 `1.1.2.0` 供 Windows 资源使用
-- 检查更新当前发布批次：`2026.12.27.4`（同步写在 `src\UpdateCore.cs` 的 `当前批次`，仓库为公开的 `HTcamou/HTNX-Toolbox`）
+- 版本号统一用三段式 `×.×.×`（当前 `1.1.3`）；DLL 文件版本补成四段 `1.1.3.0` 供 Windows 资源使用
+- 检查更新当前发布批次：`2026.12.27.5`（同步写在 `src\UpdateCore.cs` 的 `当前批次`，仓库为公开的 `HTcamou/HTNX-Toolbox`）
 
 ---
 
@@ -120,8 +120,8 @@ C:\NXNoteTool\
 ## 检查更新与批次发布
 
 - 公开仓库：`HTcamou/HTNX-Toolbox`（检查更新无需登录，直接读取 GitHub Releases API）。
-- 当前程序版本 `1.1.2`；检查更新比较发布批次，当前批次写在 `src\UpdateCore.cs` 的 `UpdateCore.当前批次`（当前 `2026.12.27.4`）。
-- 发布规则：Release 标签固定 `release-YYYY.MM.DD.N`，同日序号递增；正式 Release 标题写三段版本号（如 `HTNX工具箱 1.1.2（发布批次 2026.12.27.4）`），跳过草稿和预发布。
+- 当前程序版本 `1.1.3`；检查更新比较发布批次，当前批次写在 `src\UpdateCore.cs` 的 `UpdateCore.当前批次`（当前 `2026.12.27.5`）。
+- 发布规则：Release 标签固定 `release-YYYY.MM.DD.N`，同日序号递增；正式 Release 标题写三段版本号（如 `HTNX工具箱 1.1.3（发布批次 2026.12.27.5）`），跳过草稿和预发布。
 - Release 资产：`HTNXToolbox_Setup.exe`（安装包副本）、`SHA256SUMS.txt`（必须含安装包 SHA256）、`NoteTool.Core.dll`、`versions.json`。
 - 检查更新窗口在独立 STA 线程非模态打开，不阻塞 NX；下载到 `%LOCALAPPDATA%\HTNX工具箱\更新\<批次>\HTNXToolbox_Setup.exe` 并校验 SHA256。校验通过后若 NX 仍在运行，会启动隐藏守护脚本等待当前 NX 进程退出，再以管理员权限启动安装包 `/SILENT /SUPPRESSMSGBOXES /NORESTART` 同名覆盖；等待期间关闭更新窗会写取消文件放弃自动安装。
 - 自测：`tests\TestUpdateCore.cs` 编译 `src\UpdateCore.cs` + 测试文件运行（`--live <目录>` 可实网检查并下载校验）。
