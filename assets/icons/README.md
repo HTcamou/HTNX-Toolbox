@@ -1,6 +1,6 @@
 # 插件图标
 
-五个入口和主图标取自「文件归档 / 项目图标 / 图标2 / htnx-toolbox」（甲 · 蓝底白符，管理规范见 `项目图标\00-图标库管理规范.md`）：
+主图标和六个入口取自「文件归档 / 项目图标 / 图标2 / htnx-toolbox」（甲 · 蓝底白符，管理规范见 `项目图标\00-图标库管理规范.md`）：
 
 - 源目录：`C:\Users\Administrator\Documents\SynologyDrive\图纸资料\文件归档\文件管理系统\项目图标\图标2\htnx-toolbox`（目录缺少 `png` 时脚本自动从同级的 `图标2-蓝底白符-icons.zip` 解压取图）
 - 主图标：`png\{16,24,32,64,128,256}\htnx.png` + `app-icon.ico`
@@ -11,6 +11,7 @@
   - `LayoutTool` → `layout`（视图框 + 间距双向箭头）
   - `QuickViewTool` → `quick`（主视图居中 + 四向投影框）
   - `RetainedTool` → `check`（断开的尺寸线 + 警示牌）
+  - `UpdateTool` → `update`（循环双箭头，与 HTSW 工具箱「检查更新」共用同一张源稿）
 
 生成内容：
 

@@ -351,8 +351,8 @@ $iconMap = [ordered]@{
     'nx_retained_24' = 'RetainedTool-24.bmp'
     'nx_quick_16'    = 'QuickViewTool-16.bmp'
     'nx_quick_24'    = 'QuickViewTool-24.bmp'
-    'nx_htnx_16'     = 'Htnx-16.bmp'
-    'nx_htnx_24'     = 'Htnx-24.bmp'
+    'nx_update_16'   = 'UpdateTool-16.bmp'
+    'nx_update_24'   = 'UpdateTool-24.bmp'
 }
 foreach ($targetName in $iconMap.Keys) {
     $iconSource = Join-Path $iconSourceDir $iconMap[$targetName]
@@ -371,7 +371,7 @@ $iconIcoMap = [ordered]@{
     'nx_layout'   = 'LayoutTool.ico'
     'nx_retained' = 'RetainedTool.ico'
     'nx_quick'    = 'QuickViewTool.ico'
-    'nx_htnx'     = 'Htnx.ico'
+    'nx_update'   = 'UpdateTool.ico'
 }
 foreach ($targetName in $iconIcoMap.Keys) {
     $iconSource = Join-Path $iconSourceDir $iconIcoMap[$targetName]
@@ -420,7 +420,7 @@ BITMAP nx_retained_24
 ACTIONS $retainedDll
 BUTTON NXUPDATE_CHECK
 LABEL 检查更新...
-BITMAP nx_htnx_24
+BITMAP nx_update_24
 ACTIONS $updateDll
 END_OF_MENU
 "@
@@ -462,7 +462,7 @@ ACTION $retainedDll
 SEPARATOR
 BUTTON NXUPDATE_CHECK
 LABEL 检查更新
-BITMAP nx_htnx_24
+BITMAP nx_update_24
 ACTION $updateDll
 "@
 

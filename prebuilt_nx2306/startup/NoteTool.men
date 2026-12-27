@@ -32,6 +32,6 @@ BITMAP nx_retained_24
 ACTIONS C:\NXNoteTool\application\RetainedTool.dll
 BUTTON NXUPDATE_CHECK
 LABEL ¼ì²é¸üÐÂ...
-BITMAP nx_htnx_24
+BITMAP nx_update_24
 ACTIONS C:\NXNoteTool\application\UpdateTool.dll
 END_OF_MENU

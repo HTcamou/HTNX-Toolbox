@@ -76,8 +76,8 @@ namespace NoteTool.Core
         public const string 安装包资产名 = "HTNXToolbox_Setup.exe";
         public const string 校验资产名 = "SHA256SUMS.txt";
         // 当前安装包对应的发布批次；以后每个批次发布前同步更新这里。
-        public const string 当前批次 = "2026.12.27.2";
-        public const string 当前版本 = "1.1.0";
+        public const string 当前批次 = "2026.12.27.3";
+        public const string 当前版本 = "1.1.1";
         public const string 安装静默参数 = "/SILENT /SUPPRESSMSGBOXES /NORESTART";
 
         static readonly Regex o批次 = new Regex(@"^(?:release-)?(\d{4})\.(\d{1,2})\.(\d{1,2})\.(\d+)$",

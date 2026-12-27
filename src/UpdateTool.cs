@@ -134,7 +134,7 @@ namespace NoteTool.Core
             s图标目录 = baseDir ?? "";
 
             UiTheme.Apply("auto");
-            Icon = PluginIcon.Load(s图标目录, "nx_htnx");
+            Icon = PluginIcon.Load(s图标目录, "nx_update");
             Text = "HTNX工具箱 · 检查更新";
             Font = new Font("Microsoft YaHei", 9f);
             BackColor = UiTheme.Bg;

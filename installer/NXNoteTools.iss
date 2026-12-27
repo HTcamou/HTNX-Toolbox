@@ -3,7 +3,7 @@
 ; 依赖：..\prebuilt_nx2306 下的运行时文件、installer\ChineseSimplified.isl
 
 #define MyAppName "HTNX工具箱"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.1.1"
 #define MyAppPublisher "石家庄东普电子有限公司"
 #define MyAppId "{{1F40C604-9456-4BCD-88BF-6A67599A6FCB}"
 
@@ -35,7 +35,7 @@ MinVersion=10.0.17763
 CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
-VersionInfoVersion=1.1.0.0
+VersionInfoVersion=1.1.1.0
 VersionInfoDescription=HTNX工具箱安装程序
 VersionInfoProductName=HTNX工具箱
 VersionInfoCompany=石家庄东普电子有限公司
@@ -58,6 +58,10 @@ Name: "startmenu"; Description: "创建开始菜单快捷方式"; GroupDescripti
 Type: filesandordirs; Name: "{commonprograms}\NX 注释助手"
 ; 旧版 32px 单帧窗口图标，升级时换成多帧 ICO
 Type: files; Name: "{app}\application\nx_*_32.png"
+; 1.1.0 的检查更新入口曾复用主图标，升级时清理旧位图/ICO
+Type: files; Name: "{app}\application\nx_htnx_16.bmp"
+Type: files; Name: "{app}\application\nx_htnx_24.bmp"
+Type: files; Name: "{app}\application\nx_htnx.ico"
 ; 旧版功能区文件误放在 application 下不会被 NX 顶栏加载，升级时删掉，改由 startup 下的同名文件加载
 Type: files; Name: "{app}\application\NXNoteTools.rtb"
 

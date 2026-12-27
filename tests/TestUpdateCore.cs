@@ -119,8 +119,8 @@ public static class TestUpdateCore
         Check(script.IndexOf("-Verb RunAs") >= 0, "守护脚本以管理员启动");
         Check(script.IndexOf("-Yes") < 0, "守护脚本不带旧 -Yes 参数");
 
-        Eq(UpdateCore.当前版本, "1.1.0", "当前版本常量");
-        Eq(UpdateCore.当前批次, "2026.12.27.2", "当前批次常量");
+        Eq(UpdateCore.当前版本, "1.1.1", "当前版本常量");
+        Eq(UpdateCore.当前批次, "2026.12.27.3", "当前批次常量");
         Eq(UpdateCore.仓库, "HTcamou/HTNX-Toolbox", "仓库常量");
         Eq(UpdateCore.安装包资产名, "HTNXToolbox_Setup.exe", "安装包资产名");
     }

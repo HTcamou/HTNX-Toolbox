@@ -31,7 +31,8 @@ $icons = @(
     @{ Id = 'tol';    Base = 'TolTool';      Title = '公差快捷'; Sub = '批量公差' },
     @{ Id = 'layout'; Base = 'LayoutTool';   Title = '视图排版'; Sub = '关联排布' },
     @{ Id = 'quick';  Base = 'QuickViewTool'; Title = '快速视图'; Sub = '六面布置' },
-    @{ Id = 'check';  Base = 'RetainedTool'; Title = '尺寸检查'; Sub = '悬空尺寸' }
+    @{ Id = 'check';  Base = 'RetainedTool'; Title = '尺寸检查'; Sub = '悬空尺寸' },
+    @{ Id = 'update'; Base = 'UpdateTool';   Title = '检查更新'; Sub = '版本更新' }
 )
 
 foreach ($icon in $icons) {
@@ -126,11 +127,6 @@ foreach ($icon in $icons) {
     New-MultiFrameIco $icon.Id (Join-Path $OutDir ("{0}.ico" -f $icon.Base))
 }
 
-# 检查更新入口沿用 HTNX 主图标：菜单/工具条 24 位图 + 窗口多帧 ICO
-Convert-PngToBmp24 (Join-Path $PngRoot '256\htnx.png') (Join-Path $OutDir 'Htnx-16.bmp') 16
-Convert-PngToBmp24 (Join-Path $PngRoot '256\htnx.png') (Join-Path $OutDir 'Htnx-24.bmp') 24
-New-MultiFrameIco 'htnx' (Join-Path $OutDir 'Htnx.ico')
-
 # 安装包和卸载入口共用图标库的七帧 ICO
 if (Test-Path -LiteralPath $AppIco) {
     $installerDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'installer'
@@ -140,7 +136,7 @@ if (Test-Path -LiteralPath $AppIco) {
 }
 
 # 生成一张对应关系预览图（安装包和服务端预览共用）
-$previewWidth = 1040
+$previewWidth = 1212
 $previewHeight = 210
 $preview = New-Object System.Drawing.Bitmap($previewWidth, $previewHeight, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
 $pg = [System.Drawing.Graphics]::FromImage($preview)
@@ -160,11 +156,12 @@ try {
 
     $items = @(
         @{ Path = $htnxPath; Title = 'HTNX工具箱'; Sub = '主图标 / 安装包' },
-        @{ Path = (Join-Path $PngRoot '64\quick.png'); Title = '快速视图'; Sub = '六面布置' },
         @{ Path = (Join-Path $PngRoot '64\note.png'); Title = '注释助手'; Sub = '快速注释' },
         @{ Path = (Join-Path $PngRoot '64\tol.png'); Title = '公差快捷'; Sub = '批量公差' },
         @{ Path = (Join-Path $PngRoot '64\layout.png'); Title = '视图排版'; Sub = '关联排布' },
-        @{ Path = (Join-Path $PngRoot '64\check.png'); Title = '尺寸检查'; Sub = '悬空尺寸' }
+        @{ Path = (Join-Path $PngRoot '64\quick.png'); Title = '快速视图'; Sub = '六面布置' },
+        @{ Path = (Join-Path $PngRoot '64\check.png'); Title = '尺寸检查'; Sub = '悬空尺寸' },
+        @{ Path = (Join-Path $PngRoot '64\update.png'); Title = '检查更新'; Sub = '版本更新' }
     )
     for ($i = 0; $i -lt $items.Count; $i++) {
         $x = 30 + $i * 168
